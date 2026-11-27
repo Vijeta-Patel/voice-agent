@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice Agent · Family Dashboard</title>
+  <style>
+    :root { --bg:#f7f7f5; --fg:#1d1d1b; --muted:#6b6b66; --card:#fff; --line:#e2e2dd; --ok:#1a7f37; --off:#a15c00; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#161615; --fg:#ececea; --muted:#9a9a94; --card:#1f1f1d; --line:#33332f; --ok:#4ac26b; --off:#e3a33c; } }
+    body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+    main { max-width:880px; margin:0 auto; padding:24px 16px; }
+    h1 { font-size:1.5rem; margin:0 0 4px; }
+    p.sub { color:var(--muted); margin:0 0 24px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+    .card h2 { font-size:1rem; margin:0 0 12px; }
+    ul { list-style:none; margin:0; padding:0; }
+    li { display:flex; justify-content:space-between; padding:6px 0; border-top:1px solid var(--line); }
+    li:first-child { border-top:0; }
+    .on { color:var(--ok); } .off { color:var(--off); }
+    button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
+    code { font-size:1.4rem; letter-spacing:.2em; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Voice Agent · Family Dashboard</h1>
+  <p class="sub">The agent uses the phone for your family. Every payment needs a spoken “yes”.</p>
+
+  <section class="card">
+    <h2>Integrations</h2>
+    <ul id="status"><li>Loading…</li></ul>
+  </section>
+
+  <section class="card">
+    <h2>Devices</h2>
+    <ul id="devices"><li>Loading…</li></ul>
+    <p><button id="pair">Pair a phone</button> <code id="code"></code></p>
+  </section>
+</main>
+<script>
+  const LABELS = { wispr: "Wispr Flow (speech-to-text)", llm: "LLM (full device control)", twilio: "Twilio (phone calls + SMS)", redis: "Redis (sessions)" };
+  async function load() {
+    const cfg = await (await fetch("/api/config")).json();
+    document.getElementById("status").innerHTML = Object.entries(LABELS).map(([k, label]) =>
+      `<li><span>${label}</span><span class="${cfg[k] ? "on" : "off"}">${cfg[k] ? "on" : (k === "redis" ? "in-memory" : "key not set")}</span></li>`
+    ).join("");
+    const devs = await (await fetch("/api/devices")).json();
+    document.getElementById("devices").innerHTML = devs.length
+      ? devs.map(d => `<li><span>${d.device_id}</span><span>${d.kind}</span></li>`).join("")
+      : "<li><span>None connected. Plug in a phone with USB debugging, start Redroid, or pair the companion app.</span></li>";
+  }
+  document.getElementById("pair").onclick = async () => {
+    const r = await (await fetch("/api/pair", { method: "POST" })).json();
+    document.getElementById("code").textContent = r.code;
+  };
+  load();
+</script>
+</body>
+</html>
