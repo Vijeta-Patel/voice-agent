@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Phone Sahayak</string>
-    <string name="service_label">Phone Sahayak agent</string>
-    <string name="service_description">Lets the voice agent read the screen and tap or type for you. Every payment still needs your spoken yes. It never types PINs or passwords.</string>
-</resources>

@@ -13,13 +13,14 @@ Hackathon: **Scaler x Wispr Flow "Build for Bharat", Round 2.** Build window 27�
 | Team | **2 people, split equally, and both work on both areas.** Vijeta and the teammate each own part of "Phone & Device" and part of "Voice & Conversation". The teammate also owns the dashboard; **Vijeta does no dashboard work.** Exact owners in section 11. |
 | Scope | **All three flows** (section 6). Not a single flow. |
 | Device control | **Full control of an Android phone**: read screen, tap, type, scroll, open app, back, home, screenshot. An LLM planner decides the steps for any app. Scripted skills exist only as the no-key fallback. |
-| Devices | **Real Android phone** (companion app) **and Redroid containers** (ADB). |
+| Devices | **ADB only for Round 2 (decided 27 Nov).** Real Android phone over USB (or wireless debugging) **and Redroid containers**, both through `AdbDriver`. No companion app in the demo. |
 | Speech-to-text | **Wispr Flow only** (sponsor). WebSocket streaming API: https://api-docs.wisprflow.ai/websocket_api (REST fallback exists). No other STT vendor. |
-| Text-to-speech | Wispr has no TTS. Use **free built-ins only**: Android `TextToSpeech` (companion app), browser `speechSynthesis` (dashboard), Twilio voice `<Say>` (calls). |
+| Text-to-speech | Wispr has no TTS. Use **free built-ins only**: browser `speechSynthesis` (voice page + dashboard), Twilio voice `<Say>` (calls). |
 | Telephony | **Twilio** (Media Streams). Exotel only if time is left. |
 | LLM | Any tool-calling LLM behind an interface; key optional; never in the repo. |
 | Backend | Python 3.11, FastAPI, Redis. |
-| Android app | Kotlin, AccessibilityService, outbound WebSocket. |
+| Android app | **Not in the Round 2 demo.** Source removed from the repo 29 Nov; recoverable from git history (commit 4e4d13a) for the finale. |
+| Voice input for Flow 2 | **Voice page** (`GET /talk`): a browser page with a big mic button, large captions and browser TTS, opened on a laptop or tablet next to the phone. Audio → server → Wispr. |
 | MCP | MCP server **on the backend**, forwarding to devices. Tools: `get_screen`, `tap`, `type`, `open_app`, `screenshot` (+ `scroll`, `back`, `home`). |
 | Languages | Hindi, Marathi, Tamil, Telugu, Kannada, Bengali, English, code-mixed. Reply in the user's language. Demo minimum: Hindi + English. |
 
@@ -55,7 +56,7 @@ docker compose up                # no .env file, no keys
 Codebase rules that protect R1–R5:
 - Default compose services are **`app` + `redis` only**. **Redroid sits behind `profiles: ["android"]`**, because it needs host kernel module `binder_linux`.
 - No mandatory `env_file`. Use `environment:` with defaults, or `env_file: [{path: .env, required: false}]`.
-- The Docker build must **not** need the Android SDK, a GPU or private network resources. `android/` is source only; the APK goes in a GitHub Release.
+- The Docker build must **not** need the Android SDK, a GPU or private network resources.
 - `requirements.txt` pinned; prebuilt-wheel packages only; base `python:3.11-slim`.
 - `.gitignore` has `.env` from the first commit.
 
@@ -66,12 +67,12 @@ Codebase rules that protect R1–R5:
 ```
 KEYPAD PHONE --call--> Twilio --Media Stream WS (8kHz mulaw)--+
                                                               |
-SMARTPHONE companion app --outbound WS (audio/text, cmds)-----+--> FastAPI SERVER (port 3000)
+VOICE PAGE /talk (browser beside the phone) --WS (audio/text)-+--> FastAPI SERVER (port 3000)
                                                               |     - Voice gateway: VAD, Wispr STT, TTS routing, barge-in
 FAMILY DASHBOARD (browser) --WS (events, commands)------------+     - Agent brain: NLU, dialog, LLM planner, skills
                                                                     - SAFETY GATE (plain code)
                                                                     - Session store (Redis / memory)
-                                                                    - Device layer: AdbDriver (Redroid) | AppDriver (phone)
+                                                                    - Device layer: AdbDriver (USB phone + Redroid)
                                                                     - MCP server -> Device layer
                                                                     - SMS (Twilio / mock outbox)
 ```
@@ -89,11 +90,11 @@ FAMILY DASHBOARD (browser) --WS (events, commands)------------+     - Agent brai
 | C2c | Agent actions: scripted skills (`electricity_bill`, `blinkit_order`, `find_app`) | Vijeta |
 | C2d | Agent actions: LLM planner, `run_steps`, unexpected-screen handling | Teammate |
 | C3 | Safety gate: consent, family approval, single payment, stop | Vijeta |
-| C5a | Device: companion app's server side (AppDriver), device registry, screen stream | Vijeta |
+| C5a | Device: device registry, screen stream | Vijeta |
 | C5b | Device: AdbDriver, UI-tree parser + `find_element`, Redroid pool | Teammate |
 | C6 | MCP server | Vijeta |
 | C7 | Notifications: Twilio SMS + mock outbox | Teammate |
-| C8 | Companion Android app | Vijeta |
+| C8 | Voice page `/talk` (Flow 2 mic, captions, TTS). The companion Android app is deferred. | Vijeta |
 | C9 | Family dashboard (web) | Teammate |
 | C10 | Packaging: compose + Dockerfile + M0 skeleton | Teammate |
 | C11 | README, pitch deck | Vijeta |
@@ -117,7 +118,6 @@ voice-agent/
     notify/  base.py  mock.py  twilio_sms.py
     dashboard/ index.html  app.js  style.css
   tests/
-  android/  (Kotlin companion app source)
 ```
 
 ---
@@ -134,15 +134,15 @@ voice-agent/
 7. Ask for the OTP → `normalize_spoken_number` → `type` → `safety.guard_single_payment` → pay once.
 8. Read the reference ID → speak confirmation → `sms.send(format_receipt(...))` → `redroid_pool.release(sid)` (reset).
 
-### Flow 2: Smartphone user orders groceries + navigation help (companion app)
-1. Big mic button in the app → audio to `WS /app/{device_id}/voice` → `wispr.stream` → text.
+### Flow 2: Smartphone user orders groceries + navigation help (ADB + voice page)
+1. Big mic button on the voice page `/talk` (laptop/tablet beside the phone) → audio to `WS /ws/talk/{device_id}` → `wispr.stream` → text.
 2. `nlu.parse` → intent `order_groceries`, items `[milk, bread]`, provider `Blinkit`.
-3. `AppDriver.open_app("Blinkit")` → for each item: search, pick the top result, add to cart (planner or `skills.blinkit_order`).
-4. Show the cart in large captions (`AppDriver.caption`) and read the items + total aloud (Android TTS via `{"cmd":"speak"}`).
+3. `AdbDriver.open_app("Blinkit")` on the USB phone → for each item: search, pick the top result, add to cart (planner or `skills.blinkit_order`).
+4. Show the cart in large captions on the voice page and read the items + total aloud (browser TTS on the voice page).
 5. Voice edits ("do doodh kar do", i.e. "make it two milks"; "bread hata do", i.e. "remove the bread") → update → read again.
 6. Spoken yes (`require_spoken_consent`) → pay via the default UPI app. **The user types their own UPI PIN. The agent never types PINs or passwords.**
 7. Announce order + delivery time.
-8. Navigation: "WhatsApp nahi mil raha" ("I can't find WhatsApp") → `skills.find_app` → open it → `highlight` its home-screen position.
+8. Navigation: "WhatsApp nahi mil raha" ("I can't find WhatsApp") → `skills.find_app` → open it → its home-screen position is highlighted on the dashboard screenshot (ADB can't draw on the phone).
 
 ### Flow 3: Child controls parent's phone from the dashboard
 1. Dashboard → device list (`GET /api/devices`) → select the parent's phone.
@@ -178,7 +178,7 @@ class DeviceDriver(Protocol):
               "clickable":true,"editable":true,"scrollable":false}]}
 ```
 
-### 7.3 Server ↔ companion app WebSocket (`/ws/device`)
+### 7.3 Server ↔ companion app WebSocket (`/ws/device`): DEFERRED, not used in Round 2
 ```jsonc
 // app -> server
 {"type":"hello","device_id":"...","pair_token":"...","model":"...","android":14}
@@ -279,12 +279,12 @@ Sizes: S is under 1 hour, M is 1–3 hours, L is over 3 hours. **[R]** marks fun
 | `forbid_secret_entry(screen, target)` | Refuses typing into password/PIN fields |
 | `cancel_all(sid)` | Cancel task + timers + TTS, release device, publish `cancelled` |
 
-### 8.5 Device layer (Vijeta: AppDriver, DeviceRegistry, screen_stream. Teammate: AdbDriver, RedroidPool)
+### 8.5 Device layer (Vijeta: DeviceRegistry, screen_stream, RedroidPool. Teammate: AdbDriver)
 | Function | Behaviour |
 |---|---|
 | `AdbDriver` (all 7.1 methods) (M) | `uiautomator dump /dev/tty`, `input tap/text/swipe/keyevent`, `screencap -p`, `monkey -p <pkg> 1` |
 | `RedroidPool.lease(sid)` / `release(sid)` / `reset(device)` (M) | One container per task; reset with `pm clear` on used apps or a container restart |
-| `AppDriver` (all 7.1 methods) (M) | JSON commands over `/ws/device`, awaits the reply by `id`, 10 s timeout |
+| *(Deferred)* `AppDriver` (all 7.1 methods) (M) | JSON commands over `/ws/device`, awaits the reply by `id`, 10 s timeout |
 | `DeviceRegistry.register/pair/list/get/remove` (S) | Pairing code → device_id |
 | `screen_stream(device_id, fps=1)` (S) | Pushes screenshots to dashboard subscribers |
 
@@ -302,7 +302,11 @@ Sizes: S is under 1 hour, M is 1–3 hours, L is over 3 hours. **[R]** marks fun
 ### 8.7 Notifications (Teammate)
 `SMS.send(to, text)` [R] (mock outbox shown on the dashboard / Twilio), `format_receipt(amount, date, ref, lang)`, `format_callback(lang)`.
 
-### 8.8 Companion Android app (Vijeta)
+### 8.8 Companion Android app: DEFERRED (not in Round 2; ADB only)
+
+Round 2 replacement, owner Vijeta: **voice page** `GET /talk` + `WS /ws/talk/{device_id}`: device picker, big mic button (MediaRecorder → server → Wispr), typed fallback, large captions of what the agent says, browser `speechSynthesis` in the user's language, Stop button. (M, ~3 h)
+
+The table below is kept for the finale:
 | Class/function | Behaviour |
 |---|---|
 | `AgentAccessibilityService` | Connects, keeps the root window, receives events |
@@ -350,7 +354,7 @@ Each milestone is done only when **every** check passes, run for real. A clean b
 
 ### M1: Device control works
 - [ ] **ADB:** with a phone on USB or Redroid running, `AdbDriver` returns a Screen with ≥ 1 element, taps by element id, types text, opens an app by name, returns a PNG.
-- [ ] **App:** the companion app pairs with a code from the dashboard; `GET /api/devices` lists it; every 7.3 command returns `ok:true` on a real phone.
+- [ ] **ADB phone:** with the phone on USB debugging, `GET /api/devices` lists it, and `/api/devices/<serial>/screen` + `/screenshot` work; tap/type/open_app work on it.
 - [ ] Dashboard shows the phone screen live at ~1 fps.
 - [ ] MCP: an MCP client (e.g. MCP Inspector) lists the tools and `get_screen` / `tap` work on the phone.
 - [ ] Unit tests pass: `normalize_spoken_number` ("double five" → 55, "teen char saat" → 347, "ek sau bees" → 120), `group_digits_for_speech`, `classify_yes_no`, `is_stop_command`, `parse_ui_tree` on a saved XML fixture.
@@ -364,12 +368,12 @@ Each milestone is done only when **every** check passes, run for real. A clean b
 - [ ] With no LLM key: the dashboard says "LLM key not set". `find_app`/`open_app` intents still work through rules.
 
 ### M3: Flow 2 (smartphone voice) end to end
-- [ ] Mic → "Blinkit se doodh aur bread mangao" ("order milk and bread from Blinkit") → Blinkit opens, both items are in the cart.
-- [ ] Cart shown in large captions and read aloud in Hindi by Android TTS.
+- [ ] Voice page mic → "Blinkit se doodh aur bread mangao" ("order milk and bread from Blinkit") → Blinkit opens, both items are in the cart.
+- [ ] Cart shown in large captions and read aloud in Hindi by the voice page.
 - [ ] "Bread hata do" ("remove the bread") → bread removed, cart read again.
 - [ ] The agent does **not** tap Place order/Pay until a spoken "haan" (yes); "nahi" (no) → no payment.
 - [ ] The UPI PIN screen: the agent stops and tells the user to enter the PIN themselves.
-- [ ] "WhatsApp nahi mil raha" ("I can't find WhatsApp") → WhatsApp opens and its position is highlighted.
+- [ ] "WhatsApp nahi mil raha" ("I can't find WhatsApp") → WhatsApp opens and its position is highlighted on the dashboard.
 - [ ] Saying "ruko" (stop) during any step halts it.
 - [ ] A low-confidence or garbled utterance → the agent asks again and takes no action.
 
@@ -386,8 +390,7 @@ Each milestone is done only when **every** check passes, run for real. A clean b
 ### M5: Ship (30 Nov)
 - [ ] Everything in M0 re-checked on a **fresh clone on another machine** by the person who did NOT write the compose file.
 - [ ] Secrets scan: `git log -p | grep -iE "api[_-]?key|token|secret|auth_token|sid"` shows nothing real.
-- [ ] Repo public; README has: what it is, `docker compose up`, the optional keys table, how to pair a phone, how to enable Redroid (`docker compose --profile android up`), architecture diagram.
-- [ ] APK attached to a GitHub Release.
+- [ ] Repo public; README has: what it is, `docker compose up`, the optional keys table, how to connect a phone over ADB (USB debugging), how to enable Redroid (`docker compose --profile android up`), architecture diagram.
 - [ ] Video ≤ 3:00 uploaded (public/unlisted).
 - [ ] Deck PDF done (text, 4 required points).
 - [ ] Theme selected; Round 2 FAQs read; submitted well before 11:59 pm.
@@ -400,40 +403,41 @@ Each milestone is done only when **every** check passes, run for real. A clean b
 
 ## 11. Team split (2 people)
 
-**Both people work on both areas.** Each owns part of "Phone & Device" and part of "Voice & Conversation". The teammate also owns the dashboard; **Vijeta does no dashboard work.**
+**Both people work on both areas.** Each owns part of "Phone & Device" and part of "Voice & Conversation". The teammate also owns the dashboard; **Vijeta does no dashboard work.** Round 2 is **ADB only**: no companion app (decided 27 Nov).
+
+**Already done in Phase 0–1 (27 Nov, see `PROGRESS.md`):** M0 skeleton, contracts, AdbDriver (unit-tested; needs a real-phone check), `parse_ui_tree` + `find_element`, EventBus + `log_step`, SessionStore, number/language/yes-no/stop helpers, `t()` prompts, the pay-button and PIN-field checks.
 
 | Area | Vijeta | Teammate |
 |---|---|---|
-| **Phone & Device** | Companion Android app (all of 8.8); AppDriver + DeviceRegistry + screen stream; MCP server; scripted skills (`electricity_bill`, `blinkit_order`, `find_app`) | AdbDriver; `parse_ui_tree` + `find_element`; Redroid pool; LLM `Planner.run`; `run_steps`; `handle_unexpected_screen` |
-| **Voice & Conversation** | Wispr client (`WisprSTT.stream`); NLU (rules + LLM), `clarify`; helpers (`normalize_spoken_number`, `group_digits_for_speech`, `amount_to_speech`, `detect_language`, `classify_yes_no`, `is_stop_command`); prompts `t()`; cart read-back + voice edits; safety gate | Twilio gateway (incoming, stream, audio convert, VAD); `speak` routing; barge-in; silence timers; Dialog state machine; SessionStore + EventBus + `log_step`; SMS |
-| **Dashboard & packaging** | — | Dashboard (all of 8.9); compose + Dockerfile + M0 skeleton |
+| **Phone & Device** | AdbDriver real-phone check; DeviceRegistry + screen stream; Redroid pool; MCP server; scripted skills (`electricity_bill`, `blinkit_order`, `find_app`); `handle_unexpected_screen` | LLM `Planner.run`; `run_steps` |
+| **Voice & Conversation** | Wispr client (`WisprSTT.stream`); `RuleNLU` + `clarify` (`LLMNLU` optional); cart read-back + voice edits; rest of the safety gate (`cancel_all`, `wait_family_approval`); **voice page `/talk`** (Flow 2 mic, captions, browser TTS); silence timers; SMS | Twilio gateway (incoming, stream, audio convert, VAD); `speak` routing; barge-in; Dialog state machine |
+| **Dashboard & packaging** | — | Dashboard (all of 8.9); keeps compose/Dockerfile working |
 | **Shipping** | README, pitch deck | Fresh-clone test, secrets scan, video edit |
 
-**Rough load** (S = 0.5 h, M = 2 h, L = 4 h from section 8; estimates, not measurements):
+**Remaining load** (S = 0.5 h, M = 2 h, L = 4 h from section 8; estimates, not measurements):
 
 | | Vijeta | Teammate |
 |---|---|---|
-| Phone & Device | Android app ~14 h · AppDriver/registry/stream ~3 h · MCP ~2 h · skills ~4.5 h → **~23.5 h** | AdbDriver ~2 h · UI-tree + find ~4 h · Redroid ~2 h · planner + run_steps + popups ~8 h → **~16 h** |
-| Voice & Conversation | Wispr ~2 h · NLU + helpers + prompts + clarify ~11 h · cart ~2 h · safety ~3 h → **~18 h** | Twilio + audio + VAD + speak + barge-in + silence ~9.5 h · Dialog ~5 h · session/events/log ~1.5 h · SMS ~1 h → **~17 h** |
-| Dashboard & packaging | — | Dashboard ~10 h · skeleton ~2 h → **~12 h** |
-| **Total** | **~41.5 h + deck + README** | **~45 h + video + fresh-clone test** |
+| Phone & Device | ADB check ~1 h · registry/stream ~1 h · Redroid ~2 h · MCP ~2 h · skills ~4.5 h · popups ~2 h → **~12.5 h** | planner + run_steps ~6 h → **~6 h** |
+| Voice & Conversation | Wispr ~2 h · RuleNLU + clarify ~2.5 h · cart ~2 h · safety rest ~1.5 h · voice page ~3 h · silence ~2 h · SMS ~1 h → **~14 h** | Twilio + audio + VAD + speak + barge-in ~7.5 h · Dialog ~5 h → **~12.5 h** |
+| Dashboard | — | **~10 h** |
+| **Total** | **~26.5 h + deck + README** | **~28.5 h + video + fresh-clone test** |
 
-**Hand-offs between the two** (agree on these in phase 0, then build against fakes):
+**Hand-offs between the two** (signatures already in code):
 - Teammate's `run_steps` / `Step` → used by Vijeta's skills.
-- Teammate's `Planner.run` → calls Vijeta's safety gate (`is_payment_action`, `require_spoken_consent`, `forbid_secret_entry`) before risky taps.
-- Teammate's Dialog → calls Vijeta's `NLU.parse`, helpers, `t()` and `WisprSTT.stream`.
-- Vijeta's AppDriver and teammate's AdbDriver both implement the same `DeviceDriver` and both use teammate's `parse_ui_tree`.
-- Teammate's dashboard → talks to Vijeta's AppDriver / registry through the server WebSocket (7.4) only.
+- Teammate's `Planner.run` → calls Vijeta's safety gate (`is_payment_action`, `require_spoken_consent`, `forbid_secret_entry`) before risky taps, and Vijeta's `handle_unexpected_screen` when a step fails.
+- Teammate's Dialog → calls Vijeta's `NLU.parse`, helpers, `t()`, `WisprSTT.stream`, silence timers.
+- Vijeta's voice page and teammate's dashboard both talk to the server over WebSocket only; both read events from the EventBus.
 
 ### Phases
 
 | Phase | When | Vijeta | Teammate | Exit check (both must pass) |
 |---|---|---|---|---|
-| **0. Contracts + risk checks** | 27 Nov, first 2–3 h, **together** | `devices/base.py` (DeviceDriver), Screen model, app↔server messages (7.3), `FakeDriver`; NLU output model; safety-gate function signatures. **Risk checks (section 16a): Wispr API access + audio format** | `models.py` events (7.4), `SessionStore` interface, `Step` / `run_steps` signature, endpoint stubs (7.5), compose + Dockerfile shell. **Risk checks (16a): Redroid on this machine, Twilio trial with Indian numbers** | Each can import the other's interfaces and fakes; all 16a checks have a recorded pass/fail and a fallback decision |
-| **1. Foundations** | 27 Nov | Android app: pairing, `get_screen`, `tap`, `type`, screenshot; helpers (`normalize_spoken_number`, `group_digits_for_speech`, `amount_to_speech`, `detect_language`, `classify_yes_no`, `is_stop_command`) **with unit tests**; `t()` prompt table (hi + en) | **M0 skeleton** (compose up, `/health`, `/api/config`, "key not set" page); AdbDriver on a USB phone; `parse_ui_tree` + `find_element` with a saved XML fixture; EventBus + `log_step` | **M0** passes; **AdbDriver** returns a real Screen from the USB phone; helper tests pass. (The app is not on this check.) |
-| **2. Device control + Flow 3** | 28 Nov | **Rule-based NLU** (`RuleNLU`) + `clarify`; safety gate (`require_spoken_consent`, `needs_family_approval`, `guard_single_payment`, `is_payment_action`, `forbid_secret_entry`, `cancel_all`); Wispr client; Android app continues: AppDriver + registry + screen stream, overlay (highlight + captions) + Android TTS; MCP server | `Planner.run` + `run_steps`; dashboard: device list, live screen, step log, command box, Stop, Approve banner, status panel. (Dictation needs no code: Wispr Flow's desktop app types into the command box.) | **M2 via AdbDriver**: the dashboard drives the USB phone through the planner; Stop halts within 1 s. App + MCP checks of M1 may finish in phase 3. |
-| **3. Flow 2 + Flow 1** | 29 Nov | App mic screen (`MicActivity`); skills `blinkit_order`, `find_app`, `electricity_bill`; cart read-back + voice edits; app + MCP checks of M1 if not done | Dialog state machine (all states, low confidence, slot questions) using `RuleNLU`; Twilio gateway (incoming, stream, audio convert, VAD, barge-in, `speak`); silence timers; Redroid pool (`lease`/`release`); `handle_unexpected_screen`; SMS | **M3 + M4**: Blinkit order by voice on the real phone via the app; keypad call pays the bill on Redroid with an SMS receipt |
-| **4. Ship** | 30 Nov | Fixes in own parts; README (pairing, Redroid profile, keys table, architecture); APK on GitHub Release; **pitch deck PDF** | Fixes in own parts; **fresh-clone test** on another machine; secrets scan; **video edit** (both record their own parts) | **M5**: all checks ticked; submitted well before 11:59 pm |
+| **0. Contracts + risk checks** | 27 Nov | ✅ contracts done. **Risk checks (16a): Wispr API access + audio format** | ✅ contracts done. **Risk checks (16a): Redroid on this machine, Twilio trial with Indian numbers** | All 16a checks have a recorded pass/fail and a fallback decision |
+| **1. Foundations** | 27 Nov | ✅ helpers + `t()`. **Left:** `sudo apt install adb`, phone on USB debugging, AdbDriver real-phone check. In Docker the container reaches the phone through the host's adb server: run `adb start-server` on the host (`adb -a nodaemon server` to listen beyond localhost) and set `ADB_SERVER_HOST=host.docker.internal`, or run the server outside Docker for development | ✅ M0, AdbDriver (unit-tested), `parse_ui_tree`, EventBus | **AdbDriver returns a real Screen from the USB phone** (M0 + helper tests already pass) |
+| **2. Device control + Flow 3** | 28 Nov | `RuleNLU` + `clarify`; rest of the safety gate; Wispr client; registry + screen stream; MCP server | `Planner.run` + `run_steps`; dashboard: device list, live screen, step log, command box, Stop, Approve banner, status panel. (Dictation = Wispr Flow desktop app, no code.) | **M1 + M2**: the dashboard drives the USB phone through the planner; Stop halts within 1 s |
+| **3. Flow 2 + Flow 1** | 29 Nov | Voice page `/talk`; skills `blinkit_order`, `find_app`, `electricity_bill`; cart read-back + voice edits; `handle_unexpected_screen`; Redroid pool; silence timers; SMS | Dialog state machine (all states, low confidence, slot questions) using `RuleNLU`; Twilio gateway (incoming, stream, audio convert, VAD, barge-in, `speak`) | **M3 + M4**: Blinkit order by voice on the USB phone; keypad call pays the bill on Redroid with an SMS receipt |
+| **4. Ship** | 30 Nov | Fixes in own parts; README (ADB setup, Redroid profile, keys table, architecture); **pitch deck PDF** | Fixes in own parts; **fresh-clone test** on another machine; secrets scan; **video edit** (both record their own parts) | **M5**: all checks ticked; submitted well before 11:59 pm |
 
 **If someone finishes a phase early,** they pick up the other person's unchecked items in the same phase, after agreeing who takes what. Never start on the next phase while the current exit check fails.
 

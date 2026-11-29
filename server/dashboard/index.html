@@ -47,7 +47,7 @@
     const devs = await (await fetch("/api/devices")).json();
     document.getElementById("devices").innerHTML = devs.length
       ? devs.map(d => `<li><span>${d.device_id}</span><span>${d.kind}</span></li>`).join("")
-      : "<li><span>None connected. Plug in a phone with USB debugging, start Redroid, or pair the companion app.</span></li>";
+      : "<li><span>None connected. Plug in a phone with USB debugging on, or start Redroid.</span></li>";
   }
   document.getElementById("pair").onclick = async () => {
     const r = await (await fetch("/api/pair", { method: "POST" })).json();

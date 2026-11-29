@@ -9,10 +9,14 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .brain.runtime import runtime
+from .brain.safety import cancel_all
 from .config import get_settings
 from .devices.base import DeviceError
 from .devices.registry import registry
+from .devices.stream import streams
 from .events import bus
+from .mcp_server.server import mcp
 from .session.redis_store import make_store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -83,6 +87,21 @@ async def api_screenshot(device_id: str) -> Response:
         raise HTTPException(502, str(e)) from e
 
 
+@app.post("/api/sessions/{session_id}/stop")
+async def api_stop(session_id: str) -> dict:
+    """Dashboard / voice page Stop button."""
+    await cancel_all(session_id)
+    return {"ok": True}
+
+
+@app.post("/api/sessions/{session_id}/approval")
+async def api_approval(session_id: str, body: dict) -> dict:
+    """Dashboard Approve/Reject for a payment above PAYMENT_APPROVAL_LIMIT. Body: {"approved": true|false}."""
+    if not runtime.resolve_approval(session_id, bool(body.get("approved"))):
+        raise HTTPException(404, "no approval pending for this session")
+    return {"ok": True}
+
+
 @app.post("/api/pair")
 async def api_pair() -> dict:
     """Dashboard shows this code; the companion app sends it in its `hello`."""
@@ -126,6 +145,7 @@ async def ws_dashboard(ws: WebSocket, channel: str) -> None:
     for ev in bus.history(channel):
         await ws.send_json(ev)
     q = bus.subscribe(channel)
+    streams.ensure(channel)  # channel == device_id -> live screen at ~1 fps
     try:
         while True:
             await ws.send_json(await q.get())
@@ -135,6 +155,7 @@ async def ws_dashboard(ws: WebSocket, channel: str) -> None:
         bus.unsubscribe(channel, q)
 
 
+app.mount("/mcp", mcp.sse_app())  # MCP clients connect to /mcp/sse
 app.mount("/static", StaticFiles(directory=DASHBOARD_DIR), name="static")
 
 

@@ -2,6 +2,9 @@
 
 Read `requirements.md` first. Continue from the first unchecked item. Record what was actually run.
 
+## Decisions
+- 27 Nov: **Round 2 demo uses ADB only.** No companion app; Flow 2 voice input comes from the voice page `/talk` (Vijeta, Phase 3). `android/` removed from the repo on 29 Nov (still in git history, commit 4e4d13a).
+
 ## Phase 0: Contracts (done 27 Nov)
 - [x] `server/devices/base.py`: DeviceDriver protocol + FakeDriver
 - [x] `server/models.py`: Screen/UIElement (7.2), dashboard events (7.4), NLUResult, Session
@@ -16,7 +19,7 @@ Read `requirements.md` first. Continue from the first unchecked item. Record wha
 ### Vijeta
 - [x] Helpers + unit tests: `normalize_spoken_number`, `group_digits_for_speech`, `amount_to_speech`, `detect_language`, `classify_yes_no`, `is_stop_command`: `tests/test_nlu_helpers.py` passes
 - [x] `t()` prompt table (hi + en, all keys)
-- [~] Android app source: pairing, `get_screen`, `tap`, `type`, `screenshot` (+ open_app, scroll, back, home). **Written but NOT compiled or run**: no Android SDK/Gradle on the dev machine. No Gradle wrapper yet. Needs: open `android/` in Android Studio, build, install, enable Accessibility, pair.
+- [-] **DROPPED for Round 2.** Android companion app source removed 29 Nov; recoverable from commit 4e4d13a.
 ### Teammate (done here as a head start)
 - [x] **M0 skeleton**: verified 27 Nov with `docker compose up --build`, no `.env`: `/health` → ok; `/api/config` all false, redis true; dashboard page shows "key not set"; pairing code issued; 0 errors in app logs
 - [x] `parse_ui_tree` + `find_element` with fixture `tests/fixtures/launcher_dump.xml`
@@ -27,6 +30,16 @@ Read `requirements.md` first. Continue from the first unchecked item. Record wha
 - [x] M0 passes
 - [ ] AdbDriver returns a real Screen from a USB phone: needs `sudo apt install adb` + phone with USB debugging, then `curl localhost:3000/api/devices` and `/api/devices/<serial>/screen`
 - [x] Helper tests pass (62 tests total, `pytest -q`)
+
+## Phase 2: Device control + Flow 3
+### Vijeta (29 Nov)
+- [x] `RuleNLU` + `NLU.parse` + `clarify` (`server/brain/nlu/intent.py`): all 7 intents, slots provider/consumer_no/items+qty/app/otp, digit-expecting states. `LLMNLU` hook exists, not built (optional). Tests: `tests/test_intent.py`
+- [x] Safety gate rest: `cancel_all`, `wait_family_approval` + `server/brain/runtime.py` (Planner/Dialog/timers register tasks + cancel hooks there; `runtime.check(sid)` before each action). Endpoints `POST /api/sessions/{sid}/stop`, `POST /api/sessions/{sid}/approval {"approved":bool}`. Test: Stop halts a running task in < 1 s
+- [x] `screen_stream` (`server/devices/stream.py`): ~1 fps to `/ws/dashboard/{device_id}`, starts when a dashboard subscribes, skips identical frames, stops when unwatched. Tested with FakeDriver only
+- [x] MCP server at `/mcp/sse` (`server/mcp_server/server.py`), 9 tools; payment taps (incl. by x,y) and PIN typing refused. Verified: real MCP client over SSE lists tools + calls `list_devices` (empty: no phone attached)
+- [~] Wispr client (`server/voice/wispr.py`): REST `transcribe` + WebSocket `stream`, `FakeSTT` when no key. Tested only against a local fake server built from the docs. **NOT run against real Wispr (no key).** Docs are inconsistent; unverified: WAV header per packet (`PACKET_AS_WAV`), `volumes` meaning, no confidence returned
+- Checked 29 Nov: `pytest` 86 passed; `docker compose build` + `up` with no `.env`: `/health` ok, `/mcp/sse` responds, no tracebacks
+- Phase 2 exit check (M1 + M2 on a USB phone) NOT run: needs a phone over ADB and teammate's Planner
 
 ## Known limitations
 - `adb shell input text` can't type Hindi/Indic text; AdbDriver raises a clear error. Indic typing goes through the companion app (`ACTION_SET_TEXT`).

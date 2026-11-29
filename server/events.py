@@ -34,6 +34,9 @@ class EventBus:
     def unsubscribe(self, channel: str, q: asyncio.Queue) -> None:
         self._subs[channel].discard(q)
 
+    def subscriber_count(self, channel: str) -> int:
+        return len(self._subs.get(channel, ()))
+
     def history(self, channel: str) -> list[dict]:
         return list(self._history[channel])
 

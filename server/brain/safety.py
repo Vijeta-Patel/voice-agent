@@ -1,10 +1,15 @@
-"""Safety gate (contract signatures, Phase 0). Plain code; the LLM can never bypass it.
-Bodies marked TODO(phase 2) are implemented in Phase 2 (owner: Vijeta)."""
+"""Safety gate. Plain code; the LLM can never bypass it (owner: Vijeta)."""
+import asyncio
+import logging
 import re
 
 from ..config import get_settings
-from ..models import Screen, Session, UIElement
+from ..events import bus
+from ..models import ApprovalNeededEvent, Screen, Session, StateEvent, UIElement
 from .nlu.rules import classify_yes_no
+from .runtime import runtime
+
+log = logging.getLogger("safety")
 
 
 class PaymentBlocked(RuntimeError):
@@ -54,6 +59,24 @@ def forbid_secret_entry(target: UIElement | None) -> None:
         raise PaymentBlocked("refusing to type into a password/PIN field")
 
 
-async def cancel_all(session_id: str) -> None:
-    """Stop/cancel from voice or dashboard. TODO(phase 2): cancel task, timers, TTS; release device; publish."""
-    raise NotImplementedError
+async def wait_family_approval(session_id: str, amount: float, payee: str = "",
+                               channel: str | None = None, timeout: float = 120) -> bool:
+    """Show Approve on the dashboard and wait. Timeout, Reject or Stop -> False (no payment)."""
+    fut = runtime.new_approval(session_id)
+    ch = channel or session_id
+    await bus.publish(ch, ApprovalNeededEvent(amount=amount, payee=payee))
+    try:
+        approved = await asyncio.wait_for(fut, timeout)
+    except asyncio.TimeoutError:
+        runtime.resolve_approval(session_id, False)
+        approved = False
+    await bus.publish(ch, StateEvent(state="approved" if approved else "approval_denied"))
+    return approved
+
+
+async def cancel_all(session_id: str, channel: str | None = None) -> None:
+    """Stop/cancel from voice or dashboard: cancel tasks, timers, TTS, release the device, publish.
+    Every hook is registered through `runtime.on_cancel`; see brain/runtime.py."""
+    n = await runtime.cancel(session_id)
+    log.info("cancel_all %s: %d task(s) cancelled", session_id, n)
+    await bus.publish(channel or session_id, StateEvent(state="cancelled"))
