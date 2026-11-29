@@ -21,6 +21,7 @@ services:
       ADB_SERVER_PORT: ${ADB_SERVER_PORT:-5037}
       REDROID_HOSTS: ${REDROID_HOSTS:-}
       PAYMENT_APPROVAL_LIMIT: ${PAYMENT_APPROVAL_LIMIT:-2000}
+      BILL_SITE_URL: ${BILL_SITE_URL:-http://172.17.0.1:3000/demo/bill}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

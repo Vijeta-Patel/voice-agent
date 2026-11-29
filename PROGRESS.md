@@ -41,6 +41,18 @@ Read `requirements.md` first. Continue from the first unchecked item. Record wha
 - Checked 29 Nov: `pytest` 86 passed; `docker compose build` + `up` with no `.env`: `/health` ok, `/mcp/sse` responds, no tracebacks
 - Phase 2 exit check (M1 + M2 on a USB phone) NOT run: needs a phone over ADB and teammate's Planner
 
+## Phase 3: Flow 2 + Flow 1
+### Vijeta (29 Nov) - all built + unit-tested on fakes; NONE run on a real phone/Redroid yet
+- [~] Voice page `GET /talk` + `WS /ws/talk/{device_id}` (`server/voice/talk.html`, `talk.py`): device picker, tap-to-talk mic (browser downsamples to 16 kHz PCM16 -> Wispr REST), typed fallback, large captions, browser speechSynthesis, Stop, cart panel. `TalkAgent` routes open/find app + Blinkit order -> cart review -> voice edits -> spoken yes -> gate -> pay -> "enter PIN yourself". Teammate's Dialog can replace `TalkAgent.on_text`. Mic needs https or localhost (browser rule)
+- [~] Skills: `find_app` (home pages + drawer, highlight on dashboard screenshot), `blinkit_order` (+ `pay_steps`, `cart_from_screen`), `electricity_bill` (fetch/read_bill/pay/read_receipt). Blinkit labels are guesses: verify on the phone
+- [x] Demo bill portal `GET /demo/bill` (marked demo, no real provider). Redroid opens it at `BILL_SITE_URL` (default docker gateway `172.17.0.1:3000`)
+- [x] `Cart.read_back` / `apply_edit` (remove / set qty / add), `sync_cart_edit` mirrors edits on Blinkit's cart (best effort)
+- [x] `handle_unexpected_screen` (`brain/unexpected.py`): update/rate/ad/permission/location/notification popups dismissed once; login/error/unknown escalate
+- [x] `brain/execute.py`: uses teammate's `run_steps` when implemented, local loop until then
+- [x] `SilenceTimer` (`voice/silence.py`), SMS (`notify/sms.py`: mock outbox on bus channel `sms`, Twilio REST when keys set, `format_receipt`, `format_callback`), `RedroidPool` (`devices/redroid.py`)
+- Checked 29 Nov: `pytest` 100 passed; docker build + up, no `.env`: `/talk`, `/demo/bill`, `/` return 200, no errors in logs
+- Not wired yet (teammate's side): Flow 1 phone-call path (Twilio gateway + Dialog) calling `pool.lease`, `electricity_bill`, `SilenceTimer`, `get_sms().send`
+
 ## Known limitations
 - `adb shell input text` can't type Hindi/Indic text; AdbDriver raises a clear error. Indic typing goes through the companion app (`ACTION_SET_TEXT`).
 - Device tokens live in server memory: after a server restart the app must pair again.

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo Bill Portal</title>
+<style>
+body{font:18px system-ui,sans-serif;margin:0;background:#f4f6f8;color:#111}
+header{background:#24527a;color:#fff;padding:16px}header small{display:block;opacity:.8;font-size:13px}
+main{padding:16px;max-width:520px;margin:auto}
+label{display:block;margin:12px 0 4px}input{font-size:20px;padding:10px;width:100%;box-sizing:border-box}
+button{font-size:20px;padding:12px 20px;margin-top:14px;width:100%;background:#24527a;color:#fff;border:0;border-radius:6px}
+.card{background:#fff;padding:16px;border-radius:8px;margin-top:16px}.hidden{display:none}p{margin:6px 0}
+</style></head><body>
+<header>Demo Bill Portal<small>Hackathon demo only. Not a real electricity provider. No money moves.</small></header>
+<main>
+  <section id="s1" class="card">
+    <label for="cno">Consumer number</label>
+    <input id="cno" inputmode="numeric" placeholder="Consumer number" aria-label="Consumer number">
+    <button id="fetch">Fetch bill</button>
+    <p id="err1" role="alert"></p>
+  </section>
+  <section id="s2" class="card hidden">
+    <p id="prov"></p><p id="name"></p><p id="amt"></p><p id="due"></p>
+    <button id="pay">Pay now</button>
+  </section>
+  <section id="s3" class="card hidden">
+    <p>An OTP was sent to your registered mobile. (Demo: any 6 digits.)</p>
+    <label for="otp">Enter OTP</label>
+    <input id="otp" inputmode="numeric" placeholder="Enter OTP" aria-label="Enter OTP">
+    <button id="confirm">Confirm payment</button>
+    <p id="err3" role="alert"></p>
+  </section>
+  <section id="s4" class="card hidden">
+    <p>Payment successful</p><p id="ref"></p><p id="paid"></p><p id="date"></p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const show = id => { for (const s of ["s1","s2","s3","s4"]) $(s).classList.toggle("hidden", s !== id); };
+function hash(s){let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h}
+let bill;
+$("fetch").onclick = () => {
+  const c = $("cno").value.replace(/\D/g,"");
+  if (c.length < 6) { $("err1").textContent = "Please enter a valid consumer number"; return; }
+  const h = hash(c), due = new Date(Date.now() + (5 + h % 20) * 864e5);
+  bill = {c, amount: 300 + h % 2900, due: due.toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})};
+  $("prov").textContent = "Provider: Demo Electricity Board";
+  $("name").textContent = "Consumer: " + c;
+  $("amt").textContent = "Amount: ₹" + bill.amount.toLocaleString("en-IN");
+  $("due").textContent = "Due date: " + bill.due;
+  show("s2");
+};
+$("pay").onclick = () => show("s3");
+$("confirm").onclick = () => {
+  if (!/^\d{4,8}$/.test($("otp").value.trim())) { $("err3").textContent = "Invalid OTP"; return; }
+  $("ref").textContent = "Reference ID: DEMO" + (hash(bill.c + Date.now()) % 1e8).toString().padStart(8,"0");
+  $("paid").textContent = "Paid: ₹" + bill.amount.toLocaleString("en-IN");
+  $("date").textContent = "Date: " + new Date().toLocaleDateString("en-IN");
+  show("s4");
+};
+</script></body></html>

@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     adb_server_port: int = 5037
     redroid_hosts: str = ""
 
+    # Demo bill portal served by this app; Redroid reaches the host at its docker gateway.
+    bill_site_url: str = "http://172.17.0.1:3000/demo/bill"
+
     payment_approval_limit: int = 2000
     stt_confidence_threshold: float = 0.6
     silence_reprompt_sec: int = 6

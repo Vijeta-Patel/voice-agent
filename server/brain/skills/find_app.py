@@ -1,0 +1,42 @@
+"""skills.find_app: "WhatsApp nahi mil raha" -> find its icon on the home screen, highlight it, open it.
+ADB can't draw on the phone, so the highlight is shown on the dashboard screenshot."""
+import base64
+
+from ...devices.base import DeviceDriver
+from ...devices.ui_tree import find_element
+from ...events import bus
+from ...models import Bounds, ScreenEvent
+from ..prompts import t
+from .base import Step
+from .common import open_step
+
+
+async def locate_icon(dev: DeviceDriver, app: str, pages: int = 4) -> Bounds | None:
+    """Home screen, then swipe through up to `pages` pages looking for the icon."""
+    await dev.home()
+    for i in range(pages):
+        screen = await dev.get_screen()
+        el = find_element(screen, app)
+        if el is not None and el.bounds != (0, 0, 0, 0):
+            return el.bounds
+        if i < pages - 1:
+            await dev.scroll("right" if i < pages - 2 else "up")  # next page, finally the app drawer
+    return None
+
+
+def find_app_steps(app: str, package: str | None, lang: str, channel: str) -> list[Step]:
+    found: dict = {}
+
+    async def find_and_highlight(dev: DeviceDriver) -> None:
+        bounds = await locate_icon(dev, app)
+        found["bounds"] = bounds
+        if bounds:
+            await dev.highlight(bounds)
+            png = await dev.screenshot()
+            await bus.publish(channel, ScreenEvent(png_b64=base64.b64encode(png).decode(), highlight=bounds))
+
+    return [
+        Step(say=t("app_found", lang, app=app), action=find_and_highlight,
+             expect=lambda s: True, label=f"find {app}"),
+        open_step(app, package, lang),
+    ]

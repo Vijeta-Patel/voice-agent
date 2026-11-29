@@ -106,6 +106,26 @@ PROMPTS: dict[str, dict[str, str]] = {
         "hi": "{app} mil gaya. Maine use screen par chamka diya hai.",
         "en": "I found {app}. It is highlighted on your screen.",
     },
+    "cart_updated": {
+        "hi": "Theek hai, badal diya.",
+        "en": "Okay, I have changed it.",
+    },
+    "order_cancelled": {
+        "hi": "Theek hai, order nahi kiya.",
+        "en": "Okay, I did not place the order.",
+    },
+    "app_not_found": {
+        "hi": "{app} is phone mein nahi mila.",
+        "en": "I could not find {app} on this phone.",
+    },
+    "approval_denied": {
+        "hi": "Parivaar ne manzoori nahi di. Bhugtan nahi hua.",
+        "en": "Your family did not approve. Nothing was paid.",
+    },
+    "cant_do_yet": {
+        "hi": "Yeh kaam main abhi nahi kar sakta. Aap app khulwa sakte hain ya saman mangwa sakte hain.",
+        "en": "I can't do that yet. I can open an app or order groceries for you.",
+    },
     "key_not_set": {
         "hi": "Yeh suvidha abhi chalu nahi hai.",
         "en": "This feature is not set up yet.",

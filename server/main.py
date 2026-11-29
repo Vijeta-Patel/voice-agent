@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .brain.runtime import runtime
+from .brain.prompts import t
 from .brain.safety import cancel_all
 from .config import get_settings
 from .devices.base import DeviceError
@@ -17,6 +18,8 @@ from .devices.registry import registry
 from .devices.stream import streams
 from .events import bus
 from .mcp_server.server import mcp
+from .voice.talk import TalkAgent
+from .voice.wispr import FakeSTT, STTError, get_stt, pcm16_to_wav
 from .session.redis_store import make_store
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -155,8 +158,86 @@ async def ws_dashboard(ws: WebSocket, channel: str) -> None:
         bus.unsubscribe(channel, q)
 
 
+@app.get("/talk")
+async def talk_page() -> FileResponse:
+    """Voice page (Flow 2): device picker, mic, captions, browser TTS, Stop."""
+    return FileResponse(Path(__file__).parent / "voice" / "talk.html")
+
+
+@app.websocket("/ws/talk/{device_id}")
+async def ws_talk(ws: WebSocket, device_id: str) -> None:
+    """Binary frames = PCM16 mono 16 kHz from the mic. JSON: {"type":"mic_end"} | {"type":"text","text":...}
+    | {"type":"stop"} | {"type":"lang","lang":"hi"}. Server sends say/transcript/state/cart/error."""
+    await ws.accept()
+    dev = registry.get(device_id)
+    if dev is None:
+        await ws.send_json({"type": "error", "text": f"device {device_id} not connected"})
+        await ws.close()
+        return
+    send_lock = asyncio.Lock()
+
+    async def send(msg: dict) -> None:
+        async with send_lock:
+            await ws.send_json(msg)
+
+    agent = TalkAgent(dev, send, lang=ws.query_params.get("lang", "hi"))
+    stt = get_stt()
+    audio = bytearray()
+    pending: set[asyncio.Task] = set()
+
+    async def transcribe(pcm: bytes) -> None:
+        try:
+            if isinstance(stt, FakeSTT):
+                await send({"type": "error", "text": "Wispr key not set: type your request instead"})
+                return
+            res = await stt.transcribe(pcm16_to_wav(pcm), agent.session.lang)
+            await agent.on_text(res.text)
+        except STTError as e:
+            log.warning("wispr: %s", e)
+            await send({"type": "error", "text": "Could not hear that, please try again"})
+
+    await agent.set_state("IDLE")
+    await agent.say(t("greet", agent.session.lang))
+    try:
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+            if msg.get("bytes") is not None:
+                audio.extend(msg["bytes"])
+                if len(audio) > 16000 * 2 * 60:  # 60 s cap
+                    del audio[: len(audio) - 16000 * 2 * 60]
+                continue
+            data = json.loads(msg.get("text") or "{}")
+            kind = data.get("type")
+            if kind == "mic_end":
+                pcm, audio = bytes(audio), bytearray()
+                if len(pcm) > 16000:  # ignore taps shorter than 0.5 s
+                    tk = asyncio.create_task(transcribe(pcm))
+                    pending.add(tk)
+                    tk.add_done_callback(pending.discard)
+            elif kind == "text":
+                await agent.on_text(str(data.get("text", "")))
+            elif kind == "stop":
+                await agent.stop()
+            elif kind == "lang" and data.get("lang"):
+                agent.session.lang = str(data["lang"])
+    except WebSocketDisconnect:
+        pass
+    finally:
+        for tk in pending:
+            tk.cancel()
+        await cancel_all(agent.session.id, agent.channel)
+
+
 app.mount("/mcp", mcp.sse_app())  # MCP clients connect to /mcp/sse
 app.mount("/static", StaticFiles(directory=DASHBOARD_DIR), name="static")
+
+
+@app.get("/demo/bill")
+async def demo_bill() -> FileResponse:
+    """Demo electricity bill portal for Flow 1 (clearly marked demo; no real provider, no money)."""
+    return FileResponse(Path(__file__).parent / "demo" / "bill.html")
 
 
 @app.get("/")

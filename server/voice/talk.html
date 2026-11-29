@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone Sahayak</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1b1b1b; --muted:#5d5d5d; --card:#fff; --line:#e3e0d8; --accent:#1f6f50; --stop:#b3261e; --you:#eef4ff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --fg:#f1f1f1; --muted:#a8a8a8; --card:#1e1e1e; --line:#333; --accent:#4cc38a; --stop:#ff6b60; --you:#1c2a3f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:20px/1.4 system-ui, "Noto Sans", "Noto Sans Devanagari", sans-serif; }
+  header { display:flex; gap:12px; align-items:center; padding:12px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:22px; margin:0 auto 0 0; }
+  select { font-size:18px; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
+  main { max-width:760px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  #caption { min-height:120px; font-size:clamp(26px,5vw,40px); font-weight:600; line-height:1.3; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; }
+  #you { font-size:22px; color:var(--muted); min-height:30px; }
+  .row { display:flex; gap:12px; }
+  #mic { flex:1; height:130px; border-radius:20px; border:0; font-size:30px; font-weight:700; background:var(--accent); color:#fff; cursor:pointer; }
+  #mic.on { animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { filter:brightness(1.25); } }
+  #stop { width:140px; height:130px; border-radius:20px; border:0; font-size:28px; font-weight:700; background:var(--stop); color:#fff; cursor:pointer; }
+  form { display:flex; gap:8px; }
+  form input { flex:1; font-size:20px; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--fg); min-width:0; }
+  form button { font-size:20px; padding:12px 18px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--fg); }
+  #cart { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; font-size:26px; }
+  #cart[hidden] { display:none; }
+  #cart li { margin:6px 0; }
+  #status { font-size:16px; color:var(--muted); }
+  #err { color:var(--stop); font-size:18px; min-height:24px; }
+  @media (max-width:520px) { #stop { width:100px; } #mic { font-size:24px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Phone Sahayak</h1>
+  <select id="device" aria-label="Phone"></select>
+  <select id="lang" aria-label="Language">
+    <option value="hi">हिंदी</option><option value="en">English</option><option value="mr">मराठी</option>
+  </select>
+</header>
+<main>
+  <div id="caption" aria-live="polite">…</div>
+  <div id="you"></div>
+  <div class="row">
+    <button id="mic" aria-pressed="false">🎤 बोलिए</button>
+    <button id="stop">रुको</button>
+  </div>
+  <form id="typed"><input id="text" placeholder="या यहाँ लिखिए… (e.g. WhatsApp kholo)" autocomplete="off"><button>भेजें</button></form>
+  <section id="cart" hidden><strong>टोकरी / Cart</strong><ul id="items"></ul><div id="total"></div></section>
+  <div id="err" role="alert"></div>
+  <div id="status"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let ws = null, ctx = null, node = null, stream = null, recording = false;
+const langTag = (l) => ({hi:"hi-IN", en:"en-IN", mr:"mr-IN", ta:"ta-IN", te:"te-IN", kn:"kn-IN", bn:"bn-IN"}[l] || "hi-IN");
+
+function speak(text, lang) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = langTag(lang); u.rate = 0.9;
+  const v = speechSynthesis.getVoices().find(v => v.lang === u.lang);
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
+async function loadDevices() {
+  const devs = await (await fetch("/api/devices")).json();
+  $("device").innerHTML = devs.length ? devs.map(d => `<option>${d.device_id}</option>`).join("")
+                                      : `<option value="">No phone connected</option>`;
+  connect();
+}
+
+function connect() {
+  if (ws) ws.close();
+  const id = $("device").value;
+  $("err").textContent = "";
+  if (!id) { $("caption").textContent = "Phone connect kijiye (USB debugging)."; return; }
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/talk/${encodeURIComponent(id)}?lang=${$("lang").value}`);
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "say") { $("caption").textContent = m.text; speak(m.text, m.lang); }
+    else if (m.type === "transcript" && m.who === "user") $("you").textContent = "आप: " + m.text;
+    else if (m.type === "state") $("status").textContent = m.state;
+    else if (m.type === "error") $("err").textContent = m.text;
+    else if (m.type === "cart") {
+      $("cart").hidden = !m.items.length;
+      $("items").innerHTML = m.items.map(i => `<li>${i.qty} × ${i.name}</li>`).join("");
+      $("total").textContent = m.total != null ? `Total ₹${m.total}` : "";
+    }
+  };
+  ws.onclose = () => { $("status").textContent = "disconnected"; };
+}
+
+// Mic: capture, downsample to 16 kHz mono PCM16, stream binary frames; mic_end on release.
+const WORKLET = `
+class Down extends AudioWorkletProcessor {
+  constructor(){ super(); this.ratio = sampleRate / 16000; this.acc = 0; this.buf = []; }
+  process(inputs){
+    const ch = inputs[0][0]; if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      this.acc += 1;
+      if (this.acc >= this.ratio) { this.acc -= this.ratio; const s = Math.max(-1, Math.min(1, ch[i])); this.buf.push(s < 0 ? s * 32768 : s * 32767); }
+    }
+    if (this.buf.length >= 1600) { this.port.postMessage(Int16Array.from(this.buf).buffer, []); this.buf = []; }
+    return true;
+  }
+}
+registerProcessor("down", Down);`;
+
+async function startMic() {
+  if (!ws || ws.readyState !== 1) return;
+  speechSynthesis.cancel();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  } catch (e) { $("err").textContent = "Mic not allowed. Type instead. (" + e.name + ")"; return; }
+  ctx = new AudioContext();
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+  node = new AudioWorkletNode(ctx, "down");
+  node.port.onmessage = (e) => { if (ws && ws.readyState === 1) ws.send(e.data); };
+  ctx.createMediaStreamSource(stream).connect(node);
+  recording = true;
+  $("mic").classList.add("on"); $("mic").setAttribute("aria-pressed", "true"); $("mic").textContent = "⏺ सुन रहा हूँ… (दबाएँ जब बोल चुके)";
+}
+
+function stopMic() {
+  if (!recording) return;
+  recording = false;
+  stream.getTracks().forEach(t => t.stop());
+  ctx.close();
+  ws.send(JSON.stringify({ type: "mic_end" }));
+  $("mic").classList.remove("on"); $("mic").setAttribute("aria-pressed", "false"); $("mic").textContent = "🎤 बोलिए";
+}
+
+$("mic").onclick = () => recording ? stopMic() : startMic();
+$("stop").onclick = () => { speechSynthesis.cancel(); if (recording) stopMic(); ws && ws.send(JSON.stringify({ type: "stop" })); };
+$("typed").onsubmit = (e) => {
+  e.preventDefault();
+  const v = $("text").value.trim();
+  if (v && ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: "text", text: v })); $("text").value = ""; }
+};
+$("device").onchange = connect;
+$("lang").onchange = () => ws && ws.send(JSON.stringify({ type: "lang", lang: $("lang").value }));
+loadDevices();
+</script>
+</body>
+</html>
