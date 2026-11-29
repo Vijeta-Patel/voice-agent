@@ -23,6 +23,9 @@ services:
       REDROID_HOSTS: ${REDROID_HOSTS:-}
       PAYMENT_APPROVAL_LIMIT: ${PAYMENT_APPROVAL_LIMIT:-2000}
       BILL_SITE_URL: ${BILL_SITE_URL:-http://172.17.0.1:3000/demo/bill}
+      STT_CONFIDENCE_THRESHOLD: ${STT_CONFIDENCE_THRESHOLD:-0.6}
+      SILENCE_REPROMPT_SEC: ${SILENCE_REPROMPT_SEC:-6}
+      SILENCE_HANGUP_SEC: ${SILENCE_HANGUP_SEC:-20}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
