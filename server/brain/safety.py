@@ -64,7 +64,7 @@ async def wait_family_approval(session_id: str, amount: float, payee: str = "",
     """Show Approve on the dashboard and wait. Timeout, Reject or Stop -> False (no payment)."""
     fut = runtime.new_approval(session_id)
     ch = channel or session_id
-    await bus.publish(ch, ApprovalNeededEvent(amount=amount, payee=payee))
+    await bus.publish(ch, ApprovalNeededEvent(amount=amount, payee=payee, session_id=session_id))
     try:
         approved = await asyncio.wait_for(fut, timeout)
     except asyncio.TimeoutError:
