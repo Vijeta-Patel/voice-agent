@@ -68,11 +68,11 @@ def format_receipt(amount: float, ref: str, lang: str = "hi", on: date | None = 
     d = (on or date.today()).strftime("%d-%m-%Y")
     amt = f"Rs {indian_grouping(int(round(amount)))}"
     if lang == "hi":
-        return f"Bhugtan safal: {amt}{' ' + payee if payee else ''}, {d}. Ref: {ref}. - Phone Sahayak"
-    return f"Payment successful: {amt}{' to ' + payee if payee else ''} on {d}. Ref: {ref}. - Phone Sahayak"
+        return f"Bhugtan safal: {amt}{' ' + payee if payee else ''}, {d}. Ref: {ref}."
+    return f"Payment successful: {amt}{' to ' + payee if payee else ''} on {d}. Ref: {ref}."
 
 
 def format_callback(lang: str = "hi") -> str:
     if lang == "hi":
-        return "Phone Sahayak: aapki call beech mein ruk gayi. Jab chahein dobara call kijiye."
-    return "Phone Sahayak: your call ended before we finished. Call again anytime."
+        return "Aapki call beech mein ruk gayi. Jab chahein dobara call kijiye."
+    return "Your call ended before we finished. Call again anytime."

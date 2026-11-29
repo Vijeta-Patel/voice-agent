@@ -24,7 +24,7 @@ def test_silence_reprompt_then_hangup_and_reset():
 
 def test_sms_formats_and_mock_outbox():
     r = format_receipt(1240, "DEMO123", "hi", on=date(2026, 11, 30), payee="Demo Electricity Board")
-    assert r == "Bhugtan safal: Rs 1,240 Demo Electricity Board, 30-11-2026. Ref: DEMO123. - Phone Sahayak"
+    assert r == "Bhugtan safal: Rs 1,240 Demo Electricity Board, 30-11-2026. Ref: DEMO123."
     assert "Call again" in format_callback("en")
     m = MockSMS()
     asyncio.run(m.send("+910000000000", r))

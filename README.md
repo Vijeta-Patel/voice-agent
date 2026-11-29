@@ -1,4 +1,4 @@
-# Phone Sahayak
+# Voice agent that uses the phone for you
 
 A voice agent for **Scaler x Wispr Flow "Build for Bharat"**. You say what you want in Hindi, Hinglish or English, and it does it on an Android phone. It announces every step and asks before any money moves.
 

@@ -66,9 +66,9 @@ function selectDevice(id) {
   for (const b of $("devices").querySelectorAll("button")) b.setAttribute("aria-current", String(b.firstChild.textContent === id));
   $("screenTitle").textContent = id;
   for (const el of ["cmd", "cmdRun", "stop", "takeover"]) $(el).disabled = false;
-  $("steps").innerHTML = "<li class='muted'>Every action appears here with a screenshot.</li>";
-  $("transcript").innerHTML = "<li class='muted'>Nothing said yet.</li>";
-  $("screen").hidden = true; $("screenEmpty").hidden = false; $("screenEmpty").textContent = "Waiting for the first frame…";
+  $("steps").innerHTML = "";
+  $("transcript").innerHTML = "";
+  $("screen").hidden = true; $("screenEmpty").hidden = false; $("screenEmpty").textContent = "Loading…";
   connectDevice();
 }
 
@@ -145,8 +145,19 @@ function setState(state) {
   const el = $("state");
   const s = String(state || "idle");
   el.textContent = s.toLowerCase().replace(/_/g, " ");
-  el.classList.toggle("running", !["IDLE", "DONE", "cancelled", "idle"].includes(s));
+  const running = !["IDLE", "DONE", "cancelled", "idle"].includes(s);
+  el.classList.toggle("running", running);
+  setMood(running ? (/APPROVAL|CONFIRM|ASK/.test(s) ? "waiting" : "working") : "idle");
   if (["approved", "approval_denied", "cancelled", "DONE"].includes(s)) hideApproval();
+}
+
+// Header cat = agent status at a glance: Cali naps when idle, Tux hops while working, Cali perks up when it needs you.
+function setMood(mood) {
+  const img = $("mood"); if (!img) return;
+  const sprite = { idle: "cali-nap", working: "tux-look", waiting: "cali" }[mood];
+  img.src = `/static/cats/${sprite}.svg`;
+  img.className = `pixelated mood ${mood}`;
+  img.alt = img.title = { idle: "Agent is idle", working: "Agent is working on the phone", waiting: "Agent is waiting for you" }[mood];
 }
 
 // ---------- approval ----------
@@ -154,6 +165,7 @@ function showApproval(ev) {
   pendingApproval = ev;
   $("approvalText").textContent = `₹${Number(ev.amount).toLocaleString("en-IN")}${ev.payee ? " to " + ev.payee : ""}. Nothing is paid until you approve.`;
   $("approval").hidden = false;
+  setMood("waiting");
 }
 function hideApproval() { pendingApproval = null; $("approval").hidden = true; }
 function answerApproval(ok) {
