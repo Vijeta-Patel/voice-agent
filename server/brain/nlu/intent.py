@@ -241,7 +241,12 @@ class NLU:
         return llm_result if llm_result.confidence > result.confidence else result
 
 
-nlu = NLU()
+def _make_nlu() -> NLU:
+    from .llm import make_llm_nlu  # optional dependency path; rules work without it
+    return NLU(make_llm_nlu())
+
+
+nlu = _make_nlu()
 
 _OPTION_LABELS = {
     "pay_bill": {"hi": "bijli ka bill bharna", "en": "to pay the electricity bill"},

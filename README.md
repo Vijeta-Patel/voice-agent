@@ -1,0 +1,129 @@
+# Phone Sahayak: a voice agent that uses the phone for you
+
+Built for **Scaler x Wispr Flow "Build for Bharat"**.
+
+Millions of people in India can talk but struggle with smartphone apps: elderly parents, first-time users, and keypad-phone owners. Phone Sahayak lets them say what they want in Hindi, Hinglish or English. The agent then does it on a real Android phone, announcing every step and asking before any money moves.
+
+| Flow | Who | What happens |
+|---|---|---|
+| **1. Keypad call** | Feature-phone user | Calls a number → speaks the consumer number → the agent pays the electricity bill on a cloud Android phone (Redroid) → SMS receipt |
+| **2. Smartphone voice** | Elderly smartphone user | Speaks on the voice page `/talk` → the agent orders groceries on Blinkit, edits the cart by voice, finds lost apps |
+| **3. Family dashboard** | Son/daughter far away | Sees the parent's phone live, types or dictates a task, presses Stop, approves large payments |
+
+Speech-to-text is **Wispr Flow** only. Text-to-speech uses free built-in voices (browser, telephony).
+
+## Run it
+
+```bash
+git clone <this repo> && cd voice-agent
+docker compose up --build
+```
+
+Open <http://localhost:3000> for the dashboard and <http://localhost:3000/talk> for the voice page.
+**No keys are needed to start.** Features without a key say "key not set", and you can type instead of speaking.
+
+Health: `curl localhost:3000/health` → `{"status":"ok"}`. Status of every integration: `curl localhost:3000/api/config`.
+
+## Optional keys (`.env`, copy from `.env.example`)
+
+| Variable | Enables | Without it |
+|---|---|---|
+| `WISPR_API_KEY` | Speech-to-text on the voice page and phone calls | Type instead of speaking |
+| `LLM_PROVIDER=anthropic`, `LLM_API_KEY`, `LLM_MODEL` | LLM planner for open-ended phone tasks; LLM fallback for understanding unclear requests | Rule-based understanding; scripted skills (open/find app, Blinkit order, bill payment) still work |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `PUBLIC_BASE_URL` | Phone calls (Flow 1) and real SMS | SMS goes to the mock outbox on the dashboard |
+| `REDROID_HOSTS` | Cloud Android phones for Flow 1 (e.g. `redroid-1:5555`) | Flow 1 has no device |
+| `PAYMENT_APPROVAL_LIMIT` (default 2000) | Above this amount the family must press Approve | |
+| `BILL_SITE_URL` | Where the Android device finds the demo bill portal | Defaults to `http://172.17.0.1:3000/demo/bill` |
+
+Never commit `.env`. It is gitignored.
+
+## Connect a real phone (ADB)
+
+1. On the phone, go to **Settings → About phone** and tap **Build number** 7 times. Then open **Developer options** and turn on **USB debugging**.
+2. Plug the phone into the computer and accept the "Allow USB debugging?" prompt on the phone.
+3. On the host: `sudo apt install adb`, then `adb devices`. The phone should be listed as `device`.
+4. **Running the server directly (simplest):** `pip install -r requirements.txt && uvicorn server.main:app --port 3000`.
+   **Running in Docker:** start the host's adb server so the container can reach it (`adb kill-server && adb -a nodaemon server start &`), then set `ADB_SERVER_HOST=host.docker.internal` in `.env`.
+5. `curl localhost:3000/api/devices` lists the phone. It now appears on the dashboard and the voice page.
+
+Indic text can't be typed over ADB (`input text` is ASCII only). The agent says so instead of typing garbage.
+
+## Cloud Android (Redroid) for Flow 1
+
+```bash
+sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"   # once per boot
+docker compose --profile android up
+```
+
+Then set `REDROID_HOSTS=redroid-1:5555`. Each call leases one instance, and it is reset (browser data cleared, home screen) after the call.
+
+Flow 1 pays through a **demo bill portal** served by this app at `/demo/bill`. It is clearly marked as a demo, is not a real provider, and moves no money. That keeps the demo safe and repeatable.
+
+## MCP server
+
+Any MCP client (Claude Desktop, MCP Inspector) can drive the phone at `http://localhost:3000/mcp/sse`.
+Tools: `list_devices`, `get_screen`, `tap`, `type`, `open_app`, `screenshot`, `scroll`, `back`, `home`.
+Payment buttons and PIN/password fields are refused here too.
+
+## Safety rules (plain code, the LLM cannot bypass them)
+
+- Every action is announced before it happens and logged with a screenshot.
+- Payments need a clear spoken "yes" to a question that stated the amount. Above `PAYMENT_APPROVAL_LIMIT`, the family must also press **Approve** on the dashboard.
+- A payment is attempted **once**. It is never retried automatically.
+- The agent **never types PINs or passwords**. At the UPI PIN screen it asks the user to type their PIN themselves.
+- "Stop", "ruko", "band karo" (or the Stop button) halts everything within a second.
+- Unclear speech is never acted on. The agent asks again.
+- Known popups (update, rate us, ads, permissions) are dismissed once. Login or error screens stop the task and alert the family.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Users
+    K[Keypad phone call]
+    V[Voice page /talk]
+    D[Family dashboard]
+    M[MCP client]
+  end
+  K -- Twilio media stream --> GW[Voice gateway]
+  V -- WebSocket audio/text --> TA[TalkAgent]
+  GW --> STT[Wispr Flow STT]
+  TA --> STT
+  GW --> DLG[Dialog]
+  TA --> NLU[NLU: rules + optional LLM]
+  DLG --> NLU
+  DLG --> PL[Planner / skills]
+  TA --> SK[Skills: find_app, blinkit_order, electricity_bill]
+  PL --> SAFE[Safety gate]
+  SK --> SAFE
+  SAFE --> DRV[AdbDriver]
+  M --> SAFE
+  DRV --> PH[USB phone]
+  DRV --> RR[Redroid containers]
+  D -- WebSocket --> BUS[EventBus]
+  SK --> BUS
+  PL --> BUS
+  BUS --> D
+  DLG --> SMS[SMS: Twilio / mock outbox]
+```
+
+| Path | What |
+|---|---|
+| `server/main.py` | FastAPI app, HTTP + WebSocket endpoints |
+| `server/voice/` | Wispr client, voice page + `TalkAgent`, silence timer |
+| `server/brain/nlu/` | Language detection, spoken numbers, yes/no/stop, intents (`RuleNLU`, `LLMNLU`) |
+| `server/brain/` | Safety gate, session runtime (Stop), cart, unexpected screens, prompts in Hindi/English |
+| `server/brain/skills/` | Scripted skills (no LLM needed) |
+| `server/devices/` | `AdbDriver`, device registry, screen stream, Redroid pool |
+| `server/mcp_server/` | MCP tools |
+| `server/notify/` | SMS |
+| `server/demo/` | Demo bill portal |
+
+## Tests
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+pytest -q
+```
+
+The tests run against fake devices and a fake Wispr server, so no phone or keys are needed.

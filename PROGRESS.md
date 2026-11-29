@@ -53,6 +53,13 @@ Read `requirements.md` first. Continue from the first unchecked item. Record wha
 - Checked 29 Nov: `pytest` 100 passed; docker build + up, no `.env`: `/talk`, `/demo/bill`, `/` return 200, no errors in logs
 - Not wired yet (teammate's side): Flow 1 phone-call path (Twilio gateway + Dialog) calling `pool.lease`, `electricity_bill`, `SilenceTimer`, `get_sms().send`
 
+## Phase 4 (Vijeta, drafted 29 Nov)
+- [x] `LLMNLU` (`server/brain/nlu/llm.py`): Anthropic SDK, structured JSON, `claude-opus-5-5` default, only when rules < 0.9 confidence and `LLM_PROVIDER=anthropic`; errors fall back to rules. Tested with a fake client only, never against the real API
+- [x] README.md (run, keys table, ADB setup, Redroid, MCP, safety, architecture diagram)
+- [~] Pitch deck: 9 slides drafted in Claude Slides (private link, download as PDF). Bracketed placeholders to fill: team names, pilot size, prices, cost per call, video link
+- [x] Handoff note for teammate: `~/Desktop/voice-agent-handoff-to-teammate.md` (not in repo)
+- `pytest` 102 passed
+
 ## Known limitations
 - `adb shell input text` can't type Hindi/Indic text; AdbDriver raises a clear error. Indic typing goes through the companion app (`ACTION_SET_TEXT`).
 - Device tokens live in server memory: after a server restart the app must pair again.

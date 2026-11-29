@@ -114,7 +114,7 @@ async def api_pair() -> dict:
 @app.websocket("/ws/device")
 async def ws_device(ws: WebSocket) -> None:
     """Companion app connection (contract 7.3). Phase 1: pairing handshake.
-    TODO(phase 2, Vijeta): wrap this socket in AppDriver and registry.register(it)."""
+    Deferred: no companion app in Round 2 (ADB only); kept for the finale."""
     await ws.accept()
     try:
         hello = json.loads(await asyncio.wait_for(ws.receive_text(), timeout=15))
