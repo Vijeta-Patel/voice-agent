@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     llm_provider: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
+    llm_base_url: str = ""  # OpenAI-compatible endpoints only
 
     wispr_api_key: str = ""
 

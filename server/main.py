@@ -5,20 +5,26 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from .brain.command import commands
+from .brain.control import control
+from .brain.planner import element_at
 from .brain.runtime import runtime
 from .brain.prompts import t
-from .brain.safety import cancel_all
+from .brain.safety import cancel_all, is_payment_action
 from .config import get_settings
 from .devices.base import DeviceError
 from .devices.registry import registry
 from .devices.stream import streams
-from .events import bus
+from .events import bus, log_step
 from .mcp_server.server import mcp
+from .voice.callsim import run_callsim
 from .voice.talk import TalkAgent
+from .voice.twilio_gateway import TwilioCall, incoming_twiml, valid_signature
+from .voice.vad import webrtcvad
 from .voice.wispr import FakeSTT, STTError, get_stt, pcm16_to_wav
 from .session.redis_store import make_store
 
@@ -58,6 +64,8 @@ async def api_config() -> dict:
         "redroid": len(s.redroid_list),
         "devices": len(registry.list()),
         "payment_approval_limit": s.payment_approval_limit,
+        "llm_provider": s.llm_provider if s.llm_enabled else "",
+        "vad": "webrtcvad" if webrtcvad is not None else "energy",
     }
 
 
@@ -141,21 +149,137 @@ async def ws_device(ws: WebSocket) -> None:
         log.info("companion app disconnected: %s", device_id)
 
 
+async def dashboard_message(channel: str, data: dict) -> dict | None:
+    """Dashboard -> server (contract 7.4). Returns an optional reply for this dashboard only."""
+    kind = data.get("type")
+    dev = registry.get(channel)
+    if kind in ("approve", "reject"):
+        n = control.resolve_approvals(channel, kind == "approve", str(data.get("session_id") or ""))
+        if not n and data.get("session_id"):
+            n = int(runtime.resolve_approval(str(data["session_id"]), kind == "approve"))
+        return {"type": "notice", "text": "approved" if kind == "approve" else "rejected"} if n else \
+            {"type": "notice", "text": "nothing is waiting for approval"}
+    if dev is None:
+        return {"type": "notice", "text": f"device {channel} is not connected"}
+    if kind == "command":
+        ok = await commands.get(dev).submit(str(data.get("text", "")))
+        return None if ok else {"type": "notice", "text": "busy: press Stop first"}
+    if kind == "stop":
+        await commands.get(dev).stop()  # stops every session on this device (dashboard, voice page, call)
+        return None
+    if kind == "takeover":
+        on = bool(data.get("on"))
+        control.set_takeover(channel, on)
+        await bus.publish(channel, {"type": "takeover", "on": on})
+        return None
+    if kind in ("tap", "type"):
+        if not control.is_takeover(channel):
+            return {"type": "notice", "text": "turn on Take over first"}
+        try:
+            if kind == "tap":
+                x, y = int(data["x"]), int(data["y"])
+                screen = await dev.get_screen()
+                el = element_at(screen, x, y)
+                if el is not None and is_payment_action(screen, el):
+                    return {"type": "notice", "text": "payments need the parent's spoken yes; not tapped"}
+                await dev.tap((x, y))
+                label = f"manual tap ({x},{y})" + (f" {el.text or el.desc}" if el is not None and (el.text or el.desc) else "")
+            else:
+                text = str(data.get("text", ""))
+                await dev.type(text)
+                label = f"manual type {text!r}"
+        except (DeviceError, KeyError, ValueError) as e:
+            return {"type": "notice", "text": f"failed: {e}"}
+        png = None
+        try:
+            await asyncio.sleep(0.5)
+            png = await dev.screenshot()
+        except DeviceError:
+            pass
+        await log_step(channel, "", label, "ok", png, session_id="takeover")
+        return None
+    return {"type": "notice", "text": f"unknown message {kind!r}"}
+
+
 @app.websocket("/ws/dashboard/{channel}")
 async def ws_dashboard(ws: WebSocket, channel: str) -> None:
-    """Streams EventBus events for a device/session to the dashboard (contract 7.4)."""
+    """Streams EventBus events for a device (or "sms" / "calls") and takes dashboard commands (contract 7.4)."""
     await ws.accept()
+    lock = asyncio.Lock()
+
+    async def send(ev: dict) -> None:
+        async with lock:
+            await ws.send_json(ev)
+
     for ev in bus.history(channel):
-        await ws.send_json(ev)
+        await send(ev)
+    if registry.get(channel) is not None:
+        await send({"type": "takeover", "on": control.is_takeover(channel)})
     q = bus.subscribe(channel)
     streams.ensure(channel)  # channel == device_id -> live screen at ~1 fps
+
+    async def pump() -> None:
+        while True:
+            await send(await q.get())
+
+    pump_task = asyncio.create_task(pump())
     try:
         while True:
-            await ws.send_json(await q.get())
+            try:
+                data = json.loads(await ws.receive_text())
+            except json.JSONDecodeError:
+                continue
+            reply = await dashboard_message(channel, data if isinstance(data, dict) else {})
+            if reply:
+                await send(reply)
     except WebSocketDisconnect:
         pass
     finally:
+        pump_task.cancel()
         bus.unsubscribe(channel, q)
+
+
+@app.post("/api/devices/{device_id}/command")
+async def api_command(device_id: str, body: dict) -> dict:
+    """Same as the dashboard command box: {"text": "open YouTube and search bhajan"}."""
+    ok = await commands.get(_device(device_id)).submit(str(body.get("text", "")))
+    return {"ok": ok, "session_id": commands.get(_device(device_id)).sid}
+
+
+@app.post("/api/devices/{device_id}/stop")
+async def api_device_stop(device_id: str) -> dict:
+    await commands.get(_device(device_id)).stop()
+    return {"ok": True}
+
+
+# ---- Flow 1: phone calls ----
+@app.post("/telephony/incoming")
+async def telephony_incoming(request: Request) -> Response:
+    """Twilio voice webhook. Verifies X-Twilio-Signature when TWILIO_AUTH_TOKEN and PUBLIC_BASE_URL are set."""
+    s = get_settings()
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    base = s.public_base_url.rstrip("/")
+    if s.twilio_auth_token and base:
+        if not valid_signature(s.twilio_auth_token, base + "/telephony/incoming", form,
+                               request.headers.get("x-twilio-signature", "")):
+            raise HTTPException(403, "bad Twilio signature")
+    if not base:
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+        base = f"{'https' if proto == 'https' else 'http'}://{request.headers.get('host', request.url.netloc)}"
+    xml = incoming_twiml(base, caller=form.get("From", ""), call_sid=form.get("CallSid", ""))
+    return Response(xml, media_type="application/xml")
+
+
+@app.websocket("/telephony/stream")
+async def telephony_stream(ws: WebSocket) -> None:
+    await ws.accept()
+    await TwilioCall(ws).run()
+
+
+@app.websocket("/ws/callsim")
+async def ws_callsim(ws: WebSocket) -> None:
+    """Dashboard call simulator: the Flow 1 dialog with typed text + browser TTS. ?device=<id>&lang=hi"""
+    await run_callsim(ws, ws.query_params.get("device") or None)
 
 
 @app.get("/talk")
@@ -181,6 +305,7 @@ async def ws_talk(ws: WebSocket, device_id: str) -> None:
             await ws.send_json(msg)
 
     agent = TalkAgent(dev, send, lang=ws.query_params.get("lang", "hi"))
+    control.bind(device_id, agent.session.id)  # dashboard Stop / Approve reach this voice page too
     stt = get_stt()
     audio = bytearray()
     pending: set[asyncio.Task] = set()
@@ -228,6 +353,7 @@ async def ws_talk(ws: WebSocket, device_id: str) -> None:
         for tk in pending:
             tk.cancel()
         await cancel_all(agent.session.id, agent.channel)
+        control.unbind(device_id, agent.session.id)
 
 
 app.mount("/mcp", mcp.sse_app())  # MCP clients connect to /mcp/sse
