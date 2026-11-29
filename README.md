@@ -12,19 +12,37 @@ Millions of people in India can talk but struggle with smartphone apps: elderly 
 
 Speech-to-text is **Wispr Flow** only. Text-to-speech uses free built-in voices (browser, telephony).
 
-## Run it
+## Quick start (5 minutes, no keys, no phone)
+
+You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose. Nothing else.
 
 ```bash
-git clone <this repo> && cd voice-agent
+git clone https://github.com/Vijeta-Patel/voice-agent.git
+cd voice-agent
 docker compose up --build
 ```
 
-Open <http://localhost:3000> for the dashboard and <http://localhost:3000/talk> for the voice page.
-**No keys are needed to start.** Features without a key say "key not set", and you can type instead of speaking.
+The first build takes a few minutes. It's ready when the log shows `Uvicorn running on http://0.0.0.0:3000`.
 
-**Try Flow 1 without Twilio:** the dashboard's call simulator runs the same phone-call dialog with typed or dictated text and browser speech.
+| Open | What you'll see |
+|---|---|
+| <http://localhost:3000> | **Family dashboard.** Integration status (everything says "key not set"), device list, step log, Stop/Approve, SMS outbox |
+| Dashboard → **Call simulator** | **Flow 1 without a phone line.** Type what a caller would say (e.g. `bijli ka bill bharna hai`, then a consumer number like `ek do teen chaar paanch chhah saat aath`). The agent replies in Hindi out loud and reads the number back in groups of three. With no cloud Android set up, it ends politely instead of paying |
+| <http://localhost:3000/talk> | **Voice page (Flow 2).** Needs a connected phone (see below); without one it says "No phone connected" |
+| <http://localhost:3000/demo/bill> | The **demo bill portal** the agent pays on (marked as a demo; no real provider, no money) |
 
-Health: `curl localhost:3000/health` → `{"status":"ok"}`. Status of every integration: `curl localhost:3000/api/config`.
+Stop it with `Ctrl+C`, or `docker compose down`.
+
+**Check it's healthy:** `curl localhost:3000/health` → `{"status":"ok"}`. `curl localhost:3000/api/config` shows which integrations are on.
+
+### Unlock more, step by step
+
+1. **Connect an Android phone** → the dashboard shows its screen live, and "WhatsApp kholo" works from the dashboard and `/talk`. No keys needed. See [Connect a real phone](#connect-a-real-phone-adb).
+2. **Add a Wispr Flow key** → speak instead of typing on `/talk`.
+3. **Add an LLM key** → multi-step tasks like "open YouTube and search bhajan".
+4. **Add Redroid + Twilio** → real phone calls that pay the (demo) bill and send an SMS receipt.
+
+To add keys: `cp .env.example .env`, fill in only the lines you have, then run `docker compose up --build` again.
 
 ## Optional keys (`.env`, copy from `.env.example`)
 
@@ -126,6 +144,16 @@ flowchart LR
 | `server/mcp_server/` | MCP tools |
 | `server/notify/` | SMS |
 | `server/demo/` | Demo bill portal |
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `port is already allocated` on 3000 | Something else uses port 3000. Stop it, or change the left side of `"3000:3000"` in `docker-compose.yml` |
+| Phone not listed in the dashboard | `adb devices` must show it as `device` (not `unauthorized`: accept the prompt on the phone). In Docker, also set `ADB_SERVER_HOST=host.docker.internal` and start the host adb server as above |
+| Mic button does nothing on `/talk` | Browsers only allow the mic on `localhost` or `https`. Open the page as `http://localhost:3000/talk` on the same computer, or put it behind https |
+| "Wispr key not set" / "LLM key not set" | Expected without keys. Type instead, or add the key to `.env` and restart |
+| Redroid won't start | Run the `modprobe binder_linux` line above first (Linux hosts only) |
 
 ## Tests
 
