@@ -35,9 +35,10 @@ from .skills import electricity_bill as eb
 log = logging.getLogger("dialog")
 
 INPUT_STATES = {"ASK_TASK", "ASK_CONSUMER_NO", "CONFIRM_NUMBER", "ASK_NUMBER_CHUNK", "CONFIRM_PAYMENT", "ASK_OTP"}
-# Not "bas": that is a stop word ("bas karo") and halts everything.
-_DONE_WORDS = re.compile(r"\b(ho gaya|ho gya|hogaya|done|that'?s all|finished|khatam|poora|pura|itna hi)\b|"
-                         r"हो गया|पूरा", re.I)
+# "bas" alone while reading digits means "that's all" (rules.is_stop_command(expecting_digits=True)).
+_DONE_WORDS = re.compile(r"\b(ho gaya|ho gya|hogaya|done|that'?s all|finished|khatam|poora|pura|itna hi|bas)\b|"
+                         r"हो गया|पूरा|बस", re.I)
+DIGIT_STATES = {"ASK_CONSUMER_NO", "ASK_NUMBER_CHUNK", "ASK_OTP"}
 MIN_CONSUMER_DIGITS = 6
 
 
@@ -66,6 +67,7 @@ class ScriptedBillService:
         self.sid, self.speak, self._lease, self._release = sid, speak, lease, release
         self.dev: DeviceDriver | None = None
         self.channel: str | None = None
+        self.closed = False
 
     async def _device(self) -> DeviceDriver:
         if self.dev is None:
@@ -73,6 +75,10 @@ class ScriptedBillService:
                 self.dev = await self._lease(self.sid)
             except Exception as e:  # noqa: BLE001 - NoFreeDevice, DeviceError, adb missing
                 raise DeviceUnavailable(str(e)) from e
+            if self.closed:  # caller hung up while the lease was in progress: give it straight back
+                await self._release(self.sid)
+                self.dev = None
+                raise DeviceUnavailable("call ended")
             self.channel = self.dev.device_id
             control.bind(self.dev.device_id, self.sid)
         return self.dev
@@ -96,12 +102,13 @@ class ScriptedBillService:
         return None, "error"
 
     async def close(self) -> None:
+        self.closed = True
         if self.dev is not None:
             control.unbind(self.dev.device_id, self.sid)
             try:
                 await self._release(self.sid)
-            except DeviceError as e:
-                log.warning("release %s: %s", self.sid, e)
+            except Exception as e:  # noqa: BLE001
+                log.warning("release %s: %r", self.sid, e)
             self.dev = None
 
 
@@ -159,16 +166,19 @@ class Dialog:
         await cancel_all(self.s.id, self.bills.channel or self.channel)
         runtime.reset(self.s.id)
         await self.say(t("stopped", self.lang))
-        if not self.s.payment_attempted:
-            self.digits, self.bill = "", None
-            await self.set_state("ASK_TASK")
-            await self.say(t("ask_task_options", self.lang), question=True)
+        if self.s.payment_attempted:
+            # A payment may or may not have gone through: never retry, never leave the caller stuck in PAYING.
+            await self.end(t("escalate", self.lang))
+            return
+        self.digits, self.bill = "", None
+        await self.set_state("ASK_TASK")
+        await self.say(t("ask_task_options", self.lang), question=True)
 
     async def on_utterance(self, text: str, confidence: float | None = None) -> None:
         text = (text or "").strip()
         if self.ended:
             return
-        if is_stop_command(text):
+        if is_stop_command(text, expecting_digits=self.s.state in DIGIT_STATES):
             await self.stop()
             return
         if self.busy:
@@ -221,8 +231,8 @@ class Dialog:
         except DeviceUnavailable as e:
             log.warning("dialog %s: device unavailable: %s", self.s.id, e)
             await self.end(t("device_unavailable", self.lang))
-        except (DeviceError, PaymentBlocked) as e:
-            log.warning("dialog %s failed: %s", self.s.id, e)
+        except Exception as e:  # noqa: BLE001 - DeviceError, PaymentBlocked, anything: never leave the caller in silence
+            log.warning("dialog %s failed: %r", self.s.id, e)
             await self.end(t("escalate", self.lang))
 
     async def on_low_confidence(self) -> None:

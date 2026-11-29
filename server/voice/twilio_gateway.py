@@ -102,7 +102,7 @@ class TwilioSink:
         await self.call.play(tts.twiml_say(text, lang), tts.speech_seconds(text))
 
     async def stop(self) -> None:
-        await self.call.play(tts.twiml_pause(), 0)
+        await self.call.play(tts.twiml_pause(), 0, interrupt=True)
 
 
 class CallIOAdapter:
@@ -131,7 +131,10 @@ class TwilioCall:
         self.dialog: Dialog | None = None
         self.speaking_until = 0.0
         self.hung_up = False
-        self._lock = asyncio.Lock()
+        self._lock = asyncio.Lock()   # one REST update at a time
+        self._order = asyncio.Lock()  # lines play in order, each after the previous one finished
+        self._barge = asyncio.Event()  # set by barge-in: stop waiting, speak now
+        self._in_reprompt = False
         self._preroll: deque[bytes] = deque(maxlen=PREROLL_FRAMES)
         self._utterance = bytearray()
         self._pending: set[asyncio.Task] = set()
@@ -139,17 +142,36 @@ class TwilioCall:
         self.silence = SilenceTimer(self._reprompt, self._hangup_silent)
 
     # speech out
-    async def play(self, twiml: str, seconds: float) -> None:
+    async def _update(self, twiml: str, seconds: float) -> None:
         async with self._lock:
             if self.rest is None or not self.call_sid:
                 log.info("call %s (no Twilio REST) would play: %s", self.sid, twiml[:160])
             else:
                 await self.rest.update_call(self.call_sid, twiml)
             self.speaking_until = time.monotonic() + seconds
+
+    async def play(self, twiml: str, seconds: float, interrupt: bool = False) -> None:
+        """Each call update REPLACES what Twilio is saying, so a new line waits until the previous one has
+        been spoken (else the bill amount / reference number gets cut off). Barge-in (`interrupt`) skips the wait."""
+        if interrupt:
+            self._barge.set()
+            await self._update(twiml, seconds)
+            return
+        async with self._order:
+            wait = self.speaking_until - time.monotonic()
+            if wait > 0 and not self._barge.is_set():
+                try:
+                    await asyncio.wait_for(self._barge.wait(), wait)
+                except asyncio.TimeoutError:
+                    pass
+            self._barge.clear()
+            await self._update(twiml, seconds)
         self._arm_silence(seconds)
 
     def _arm_silence(self, after: float) -> None:
         """Silence timer starts once the agent has finished speaking and the dialog waits for an answer."""
+        if self._in_reprompt:
+            return  # the re-prompt is spoken BY the running timer: cancelling it here would loop forever
         if self._silence_kick and not self._silence_kick.done():
             self._silence_kick.cancel()
 
@@ -163,7 +185,11 @@ class TwilioCall:
 
     async def _reprompt(self) -> None:
         if self.dialog is not None:
-            await self.dialog.on_silence_reprompt()
+            self._in_reprompt = True
+            try:
+                await self.dialog.on_silence_reprompt()
+            finally:
+                self._in_reprompt = False
 
     async def _hangup_silent(self) -> None:
         if self.dialog is not None:
@@ -209,8 +235,12 @@ class TwilioCall:
                 tk = asyncio.create_task(self._transcribe(pcm))
                 self._pending.add(tk)
                 tk.add_done_callback(self._pending.discard)
+            else:
+                self._arm_silence(0)  # a cough/click cancelled the silence timer: start it again
 
     async def barge_in(self) -> None:
+        if self.hung_up:
+            return  # "ok thank you" over the goodbye must not cancel the hang-up
         self.speaking_until = 0.0
         await tts.barge_in(self.sid)
 
@@ -219,7 +249,7 @@ class TwilioCall:
             return
         try:
             res = await self.stt.transcribe(pcm16_to_wav(resample(pcm8k, 8000, 16000)), self.dialog.lang)
-        except STTError as e:
+        except Exception as e:  # noqa: BLE001 - STTError or anything else: re-ask, never go silent
             log.warning("wispr on call %s: %s", self.sid, e)
             await self.dialog.on_low_confidence()
             return

@@ -25,6 +25,10 @@ async def screen_stream(device_id: str, fps: float = 1.0, channel: str | None = 
         if dev is None:
             return
         t0 = asyncio.get_running_loop().time()
+        lock = getattr(dev, "dump_lock", None)
+        if lock is not None and lock.locked():  # a task is reading the screen: don't add load, skip this frame
+            await asyncio.sleep(period)
+            continue
         try:
             png = await dev.screenshot()
             errors = 0

@@ -1,10 +1,15 @@
 """Step + run_steps. Skills (Vijeta) are lists of Steps; the planner uses the same announce -> act -> verify -> log cycle."""
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from ...devices.base import DeviceDriver, DeviceError
 from ...events import log_step
 from ...models import Screen
+
+
+EXPECT_WAIT_SEC = 5.0
+EXPECT_POLL_SEC = 0.7
 
 
 @dataclass
@@ -53,13 +58,22 @@ async def run_steps(steps: list[Step], device: DeviceDriver, session_id: str, sp
                 await st.action(device)
             except DeviceError as e:
                 reason = str(e)
-            try:
-                screen = await device.get_screen()
-            except DeviceError as e:
-                reason = reason or str(e)
-                break
-            if not reason and st.expect(screen):
-                ok = True
+            # Real apps show splash screens/spinners first: re-check for up to EXPECT_WAIT_SEC before giving up.
+            deadline = asyncio.get_running_loop().time() + (EXPECT_WAIT_SEC if not reason else 0)
+            while True:
+                try:
+                    screen = await device.get_screen()
+                except DeviceError as e:
+                    screen, reason = None, reason or str(e)
+                    break
+                if not reason and st.expect(screen):
+                    ok = True
+                    break
+                if asyncio.get_running_loop().time() >= deadline:
+                    break
+                runtime.check(session_id)
+                await asyncio.sleep(EXPECT_POLL_SEC)
+            if ok or screen is None:
                 break
             if attempt == 1:
                 reason = reason or "screen did not change as expected"

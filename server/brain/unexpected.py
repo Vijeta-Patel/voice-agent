@@ -47,13 +47,15 @@ class PopupMemory:
     dismissed: set[str] = field(default_factory=set)
 
 
-def _button(screen: Screen, labels: tuple[str, ...]) -> UIElement | None:
+def _button(screen: Screen, labels: tuple[str, ...], loose: bool = True) -> UIElement | None:
     clickable = [e for e in screen.elements if e.clickable or e.cls.endswith("Button")]
     for label in labels:
         for e in clickable:
             for f in (e.text, e.desc):
                 if f and f.strip().casefold() == label:
                     return e
+    if not loose:
+        return None
     for label in labels:  # looser: label inside the button text
         if len(label) < 3:
             continue
@@ -72,7 +74,8 @@ def classify_screen(screen: Screen) -> tuple[Kind, UIElement | None]:
         return kind, _button(screen, labels)
     for kind, rx, labels in _POPUPS:
         if rx.search(text):
-            btn = _button(screen, labels)
+            # Shopping pages are full of "offer"/"% off": an ad counts only with an exact Close/Skip/× button.
+            btn = _button(screen, labels, loose=kind != "ad")
             if btn is not None:
                 return kind, btn
     if _ERROR.search(text):

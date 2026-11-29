@@ -76,7 +76,7 @@ class ToolNLU:
 
 class LLMNLU:
     def __init__(self, api_key: str, model: str = "") -> None:
-        self.client = anthropic.AsyncAnthropic(api_key=api_key, timeout=8.0, max_retries=1)
+        self.client = anthropic.AsyncAnthropic(api_key=api_key, timeout=15.0, max_retries=1)
         self.model = model or DEFAULT_MODEL
 
     async def parse(self, text: str, lang: str, state: str | None = None) -> NLUResult:

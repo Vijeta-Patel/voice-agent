@@ -3,7 +3,6 @@ ADB can't draw on the phone, so the highlight is shown on the dashboard screensh
 import base64
 
 from ...devices.base import DeviceDriver
-from ...devices.ui_tree import find_element
 from ...events import bus
 from ...models import Bounds, ScreenEvent
 from ..prompts import t
@@ -16,11 +15,16 @@ async def locate_icon(dev: DeviceDriver, app: str, pages: int = 4) -> Bounds | N
     await dev.home()
     for i in range(pages):
         screen = await dev.get_screen()
-        el = find_element(screen, app)
-        if el is not None and el.bounds != (0, 0, 0, 0):
+        want = app.casefold()
+        # Icon labels only, exact or prefix ("WhatsApp" / "WhatsApp Business"); "Phone" must not match "PhonePe".
+        el = next((e for e in screen.elements if e.bounds != (0, 0, 0, 0)
+                   and any(f.strip().casefold() == want or f.strip().casefold().startswith(want + " ")
+                           for f in (e.text, e.desc) if f)), None)
+        if el is not None:
             return el.bounds
         if i < pages - 1:
-            await dev.scroll("right" if i < pages - 2 else "up")  # next page, finally the app drawer
+            # next home page; last try: swipe up from the middle (finger moves up = scroll "down") for the app drawer
+            await dev.scroll("right" if i < pages - 2 else "down")
     return None
 
 

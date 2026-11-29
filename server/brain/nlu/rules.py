@@ -41,15 +41,33 @@ def _contains(text: str, phrases: set[str]) -> bool:
     return any(f" {_norm(p)} " in padded for p in phrases)
 
 
-def is_stop_command(text: str) -> bool:
-    return _contains(_norm(text), _STOP)
+# While the caller is reading out digits, "bas" / "bas itna hi" means "that's all", and "ek minute ruko"
+# means "wait, let me find it". Only an utterance that is nothing but a clear stop phrase stops then.
+_DONE_NOT_STOP = {"bas", "bas itna", "bas itna hi", "bas itne", "बस", "बस इतना", "बस इतना ही"}
+
+
+def is_stop_command(text: str, expecting_digits: bool = False) -> bool:
+    t = _norm(text)
+    if not expecting_digits:
+        return _contains(t, _STOP)
+    if t in {_norm(p) for p in _DONE_NOT_STOP}:
+        return False
+    return t in {_norm(p) for p in _STOP}
+
+
+def is_done_phrase(text: str) -> bool:
+    """"bas" / "bas itna hi" / "ho gaya" said after digits: the number is complete."""
+    t = _norm(text)
+    return t in {_norm(p) for p in _DONE_NOT_STOP} or t in ("ho gaya", "ho gya", "हो गया", "that's all", "done")
 
 
 def classify_yes_no(text: str, lang: str = "hi") -> YesNo:
     t = _norm(text)
     if not t:
         return "unclear"
-    yes, no = _contains(t, _YES), _contains(t, _NO)
+    no = _contains(t, _NO)
+    # "ji"/"jee" is politeness, not agreement: "nahi ji" is a no.
+    yes = _contains(t, _YES - {"ji", "jee", "जी"}) or (_contains(t, {"ji", "jee", "जी"}) and not no)
     # "theek nahi" / "haan nahi" = mixed signal -> never act on it
     if yes and not no:
         return "yes"

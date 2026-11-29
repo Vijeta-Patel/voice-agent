@@ -44,7 +44,12 @@ _MR = {"don": 2, "pach": 5, "saha": 6, "daha": 10, "vees": 20, "tees": 30, "chal
 _NATIVE = {
     # Hindi
     "शून्य": 0, "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "छः": 6, "छे": 6,
-    "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "बीस": 20, "पचास": 50,
+    "सात": 7, "आठ": 8, "नौ": 9, "दस": 10,
+    "ग्यारह": 11, "बारह": 12, "तेरह": 13, "चौदह": 14, "पंद्रह": 15, "पन्द्रह": 15, "सोलह": 16, "सत्रह": 17,
+    "अठारह": 18, "उन्नीस": 19, "बीस": 20, "इक्कीस": 21, "बाईस": 22, "तेईस": 23, "चौबीस": 24, "पच्चीस": 25,
+    "छब्बीस": 26, "सत्ताईस": 27, "अट्ठाईस": 28, "उनतीस": 29, "तीस": 30, "पैंतीस": 35, "चौंतीस": 34,
+    "चालीस": 40, "पैंतालीस": 45, "पचास": 50, "पचपन": 55, "छप्पन": 56, "साठ": 60, "पैंसठ": 65,
+    "सत्तर": 70, "पचहत्तर": 75, "अस्सी": 80, "पचासी": 85, "नब्बे": 90, "पंचानवे": 95, "निन्यानवे": 99,
     # Marathi
     "दोन": 2, "पाच": 5, "सहा": 6, "नऊ": 9, "दहा": 10,
 }
@@ -53,6 +58,7 @@ _MULTIPLIERS = {
     "thousand": 1000, "hazaar": 1000, "hazar": 1000, "hajar": 1000, "हज़ार": 1000, "हजार": 1000,
     "lakh": 100_000, "lac": 100_000, "laakh": 100_000, "लाख": 100_000,
 }
+_AMBIGUOUS = {"do", "so", "o", "oh", "na", "ek"}
 _REPEAT = {"double": 2, "triple": 3, "dabal": 2, "tripal": 3, "डबल": 2, "ट्रिपल": 3}
 
 
@@ -120,7 +126,24 @@ def normalize_spoken_number(text: str, lang: str = "hi") -> str:
             result.append(_run_to_digits(run))
             run = []
 
-    for tok in _tokens(text):
+    toks = _tokens(text)
+
+    def numberish(t: str | None) -> bool:
+        # A spoken number word (ambiguous ones too: "ek do teen") or a single digit. A long numeral
+        # ("bhar do 123456") does not make "do" a number.
+        if not t:
+            return False
+        if t.isdigit():
+            return len(t) == 1
+        return t in _REPEAT or t in _MULTIPLIERS or _word_value(t) is not None
+
+    for k, tok in enumerate(toks):
+        # "do" (two / "do it"), "so" (hundred / "so"), "o" (zero / "oh"): numbers only beside other numbers.
+        if tok in _AMBIGUOUS and not (numberish(toks[k - 1] if k else None)
+                                      or numberish(toks[k + 1] if k + 1 < len(toks) else None)):
+            flush()
+            repeat = 1
+            continue
         if tok in _REPEAT:
             flush()
             repeat = _REPEAT[tok]

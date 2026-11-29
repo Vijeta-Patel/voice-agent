@@ -37,7 +37,12 @@ async def _subprocess_runner(args: list[str]) -> tuple[int, bytes, bytes]:
     proc = await asyncio.create_subprocess_exec(
         *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
-    out, err = await asyncio.wait_for(proc.communicate(), timeout=20)
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), timeout=20)
+    except asyncio.TimeoutError:
+        proc.kill()  # don't leave a hung adb behind
+        await proc.wait()
+        raise DeviceError(f"adb timed out: {' '.join(args[-4:])}") from None
     return proc.returncode or 0, out, err
 
 
@@ -90,6 +95,8 @@ class AdbDriver:
         self._run = runner or _subprocess_runner
         self._last_screen: Screen | None = None
         self.last_highlight: Bounds | None = None
+        # uiautomator allows one dump at a time; overlapping dumps (task + dashboard) fail or return stale files.
+        self.dump_lock = asyncio.Lock()
 
     async def _adb(self, *args: str) -> bytes:
         code, out, err = await self._run(self._base + list(args))
@@ -108,12 +115,17 @@ class AdbDriver:
                 raise DeviceError(f"adb connect {self.serial}: {(out + err).decode(errors='replace').strip()}")
 
     async def get_screen(self) -> Screen:
-        raw = (await self._adb("exec-out", "uiautomator", "dump", "/dev/tty")).decode(errors="replace")
-        if "<hierarchy" not in raw:
-            # Some devices can't dump to /dev/tty; fall back to a file.
-            await self._shell("uiautomator", "dump", "/sdcard/window_dump.xml")
-            raw = await self._shell("cat", "/sdcard/window_dump.xml")
-        screen = parse_uiautomator_xml(raw)
+        async with self.dump_lock:
+            raw = (await self._adb("exec-out", "uiautomator", "dump", "/dev/tty")).decode(errors="replace")
+            if "<hierarchy" not in raw:
+                # Some devices can't dump to /dev/tty; fall back to a file (removed first so it can't be stale).
+                await self._shell("rm", "-f", "/sdcard/window_dump.xml")
+                await self._shell("uiautomator", "dump", "/sdcard/window_dump.xml")
+                raw = await self._shell("cat", "/sdcard/window_dump.xml")
+        try:
+            screen = parse_uiautomator_xml(raw)
+        except Exception as e:  # noqa: BLE001 - "could not get idle state", truncated XML, ...
+            raise DeviceError(f"could not read the screen: {raw.strip()[:120] or e}") from e
         screen.activity = await self._current_activity()
         self._last_screen = screen
         return screen
@@ -180,10 +192,10 @@ class AdbDriver:
         if "." in name and " " not in name:
             return name
         key = name.casefold()
-        if key in KNOWN_APPS:
-            return KNOWN_APPS[key]
         out = await self._shell("pm", "list", "packages")
         packages = [line.removeprefix("package:").strip() for line in out.splitlines() if line.startswith("package:")]
+        if key in KNOWN_APPS and KNOWN_APPS[key] in packages:
+            return KNOWN_APPS[key]  # AOSP names (camera2, dialer) differ on Samsung/Xiaomi: only if installed
         compact = key.replace(" ", "")
         hits = [p for p in packages if compact in p.casefold()]
         if hits:

@@ -40,11 +40,15 @@ class TwilioSMS:
 
     async def send(self, to: str, text: str) -> dict:
         url = f"https://api.twilio.com/2010-04-01/Accounts/{self.sid}/Messages.json"
-        async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.post(url, data={"To": to, "From": self.from_, "Body": text}, auth=(self.sid, self.token))
-        status = "sent" if r.status_code in (200, 201) else f"error {r.status_code}"
-        if status != "sent":
-            log.warning("twilio SMS failed: %s %s", r.status_code, r.text[:200])
+        try:
+            async with httpx.AsyncClient(timeout=15) as c:
+                r = await c.post(url, data={"To": to, "From": self.from_, "Body": text}, auth=(self.sid, self.token))
+            status = "sent" if r.status_code in (200, 201) else f"error {r.status_code}"
+            if status != "sent":
+                log.warning("twilio SMS failed: %s %s", r.status_code, r.text[:200])
+        except httpx.HTTPError as e:  # an SMS failure must never break the call (payment already done)
+            status = "error network"
+            log.warning("twilio SMS failed: %r", e)
         msg = {"type": "sms", "ts": now_iso(), "to": to, "text": text, "status": status}
         await bus.publish("sms", msg)
         return msg

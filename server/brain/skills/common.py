@@ -14,6 +14,10 @@ async def open_url(dev: DeviceDriver, url: str) -> None:
     if hasattr(dev, "open_url"):
         await dev.open_url(url)  # type: ignore[attr-defined]
     elif isinstance(dev, AdbDriver):
+        m = re.match(r"https?://(localhost|127\.0\.0\.1)(?::(\d+))?", url)
+        if m:  # USB phone: make the phone's localhost:PORT reach this server's port
+            port = m.group(2) or "80"
+            await dev._adb("reverse", f"tcp:{port}", f"tcp:{port}")
         await dev._shell("am", "start", "-a", "android.intent.action.VIEW", "-d", url)
     else:
         raise DeviceError("this device cannot open URLs")
@@ -22,6 +26,19 @@ async def open_url(dev: DeviceDriver, url: str) -> None:
 def has_text(*words: str):
     rx = re.compile("|".join(re.escape(w) for w in words), re.I)
     return lambda s: bool(rx.search(s.visible_text()))
+
+
+def has_label(*labels: str):
+    """Some element's whole text/desc equals one of `labels` (case-sensitive): "ADD" won't match "Address"."""
+    want = set(labels)
+    return lambda s: any(e.text.strip() in want or e.desc.strip() in want for e in s.elements)
+
+
+_HOME_PKGS = ("launcher", "com.miui.home", "com.android.systemui", "trebuchet", ".home")
+
+
+def is_home(screen: Screen) -> bool:
+    return not screen.package or any(k in screen.package for k in _HOME_PKGS)
 
 
 def in_package(pkg: str):
@@ -47,16 +64,22 @@ async def type_into(dev: DeviceDriver, field: str, text: str, submit: bool = Fal
         raise DeviceError("no text box on screen")
     await dev.tap(el.id)
     await asyncio.sleep(0.3)
+    if isinstance(dev, AdbDriver) and (el.text or "").strip():
+        # Clear what's already there ("milk" from the last search): end of field, then delete.
+        await dev._shell("input", "keyevent", "123", *(["67"] * min(64, len(el.text) + 4)))
     await dev.type(text, None)
-    if submit and isinstance(dev, AdbDriver):
-        await dev._shell("input", "keyevent", "66")  # ENTER
+    if isinstance(dev, AdbDriver):
+        if submit:
+            await dev._shell("input", "keyevent", "66")  # ENTER
+        else:
+            await dev._shell("input", "keyevent", "111")  # hide the keyboard so it can't cover the next button
 
 
 def open_step(app: str, pkg: str | None, lang: str) -> Step:
     return Step(
         say=t("announce_open", lang, app=app),
         action=lambda d: d.open_app(pkg or app),
-        expect=in_package(pkg) if pkg else (lambda s: s.package != "" and "launcher" not in s.package),
+        expect=in_package(pkg) if pkg else (lambda s: not is_home(s)),
         label=f"open_app {app}",
     )
 

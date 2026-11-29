@@ -87,8 +87,8 @@ class TalkAgent:
                 await self._on_command(text)
         except Cancelled:
             pass
-        except (DeviceError, PaymentBlocked) as e:
-            log.warning("talk task failed: %s", e)
+        except Exception as e:  # noqa: BLE001 - never leave the user in silence on "RUNNING"
+            log.warning("talk task failed: %r", e)
             await self.say(t("escalate", self.session.lang))
             await self.set_state("IDLE")
 
@@ -163,9 +163,9 @@ class TalkAgent:
             await self.set_state("IDLE")
             return
         total = self.cart.total if self.cart else None
-        if total is not None and needs_family_approval(total):
+        if total is None or needs_family_approval(total):  # amount unread from the screen -> family must approve
             await self.say(t("need_family_approval", lang))
-            if not await wait_family_approval(s.id, total, "Blinkit", channel=self.channel):
+            if not await wait_family_approval(s.id, total or 0, "Blinkit", channel=self.channel):
                 await self.say(t("approval_denied", lang))
                 await self.set_state("IDLE")
                 return

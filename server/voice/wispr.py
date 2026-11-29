@@ -92,11 +92,17 @@ class WisprSTT:
         body: dict = {"audio": base64.b64encode(wav).decode()}
         if langs := _lang_list(lang_hint):
             body["language"] = langs
-        async with httpx.AsyncClient(timeout=timeout) as c:
-            r = await c.post(f"{self.base_url}/api", json=body, headers={"Authorization": f"Bearer {self.api_key}"})
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as c:
+                r = await c.post(f"{self.base_url}/api", json=body, headers={"Authorization": f"Bearer {self.api_key}"})
+        except httpx.HTTPError as e:
+            raise STTError(f"Wispr unreachable: {e!r}") from e
         if r.status_code != 200:
             raise STTError(f"Wispr REST {r.status_code}: {r.text[:200]}")
-        data = r.json()
+        try:
+            data = r.json()
+        except ValueError as e:
+            raise STTError(f"Wispr returned invalid JSON: {r.text[:120]}") from e
         return STTResult(text=(data.get("text") or "").strip(), final=True, lang=data.get("detected_language"))
 
     async def stream(self, audio_iter: AsyncIterator[bytes], lang_hint: str | None = None) -> AsyncIterator[STTResult]:

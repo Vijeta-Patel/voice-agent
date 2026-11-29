@@ -60,7 +60,7 @@ async def tap(device_id: str, element_id: str | None = None, x: int | None = Non
     else:
         raise ValueError("give element_id or x and y")
     if is_payment_action(screen, el):
-        await _log(device_id, f"tap {el.text or el.desc} (blocked: payment)", "skipped")
+        await _log(device_id, f"tap {(el.text or el.desc) if el else (x, y)} (blocked: payment)", "skipped")
         return "Blocked: this button moves money. The person must press it themselves."
     await dev.tap(element_id if element_id else (x, y))
     await _log(device_id, f"tap {element_id or (x, y)}")
@@ -71,13 +71,13 @@ async def tap(device_id: str, element_id: str | None = None, x: int | None = Non
 async def type_text(device_id: str, text: str, element_id: str | None = None) -> str:
     """Type text, optionally into an element first. PIN/password fields are refused."""
     dev = _dev(device_id)
-    if element_id:
-        el = (await dev.get_screen()).get(element_id)
-        try:
-            forbid_secret_entry(el)
-        except PaymentBlocked:
-            await _log(device_id, "type (blocked: secret field)", "skipped")
-            return "Blocked: this is a PIN/password field. The person must type it themselves."
+    screen = await dev.get_screen()
+    el = screen.get(element_id) if element_id else None
+    try:  # no element_id: every text box on screen is checked (focus could be on a PIN box)
+        forbid_secret_entry(el, screen)
+    except PaymentBlocked:
+        await _log(device_id, "type (blocked: secret field)", "skipped")
+        return "Blocked: this is a PIN/password field. The person must type it themselves."
     await dev.type(text, element_id)
     await _log(device_id, f"type {text!r}")
     return "ok"

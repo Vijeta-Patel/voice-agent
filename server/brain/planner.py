@@ -8,6 +8,7 @@ The gate is plain code here, not a prompt: the LLM can ask, but it can never
 Stop works between steps (`runtime.check`) and mid-LLM-call (the task is cancelled by `cancel_all`).
 """
 import asyncio
+import re
 import json
 import logging
 from collections.abc import Awaitable, Callable
@@ -126,7 +127,7 @@ def _signature(screen: Screen) -> tuple:
 
 
 def _looks_like_pin_screen(screen: Screen) -> bool:
-    txt = screen.visible_text().casefold()
+    txt = re.sub(r"pin ?code", "", screen.visible_text().casefold())  # address "PIN code" is not a UPI PIN
     return any(w in txt for w in ("enter upi pin", "upi pin", "enter mpin", "enter your pin", "enter pin"))
 
 
@@ -205,10 +206,11 @@ class Planner:
 
             spoken = str(a.get("say") or "")
             target = self._target(screen, a)
-            if name == "tap" and target is not None and is_payment_action(screen, target):
+            if name == "tap" and (target is not None or a.get("x") is not None) and is_payment_action(screen, target):
                 blocked += 1
-                history.append(f"BLOCKED tap on payment button {target.id} {target.text!r}: use request_payment")
-                await log_step(ch, "", f"blocked tap {target.text or target.id} (payment button)", "skipped",
+                what = f"{target.id} {target.text!r}" if target else f"({a.get('x')},{a.get('y')})"
+                history.append(f"BLOCKED tap on payment button {what}: use request_payment")
+                await log_step(ch, "", f"blocked tap {what} (payment button)", "skipped",
                                session_id=sid)
                 if blocked >= 3:
                     return PlanResult(ok=False, status="payment_blocked", summary=t("not_paid", lang),
@@ -224,7 +226,7 @@ class Planner:
                 continue
             if name == "type":
                 try:
-                    forbid_secret_entry(target or self._focused_editable(screen))
+                    forbid_secret_entry(target, screen)
                 except PaymentBlocked:
                     await say(t("enter_pin_yourself", lang))
                     await log_step(ch, t("enter_pin_yourself", lang), "refused to type into a PIN/password field",

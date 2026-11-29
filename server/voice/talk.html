@@ -97,14 +97,22 @@ function connect() {
 // Mic: capture, downsample to 16 kHz mono PCM16, stream binary frames; mic_end on release.
 const WORKLET = `
 class Down extends AudioWorkletProcessor {
-  constructor(){ super(); this.ratio = sampleRate / 16000; this.acc = 0; this.buf = []; }
+  constructor(){
+    super(); this.ratio = sampleRate / 16000; this.acc = 0; this.sum = 0; this.n = 0; this.buf = [];
+    this.port.onmessage = (e) => { if (e.data === "flush") { this.send(); this.port.postMessage("flushed"); } };
+  }
+  send(){ if (this.buf.length) { this.port.postMessage(Int16Array.from(this.buf).buffer); this.buf = []; } }
   process(inputs){
     const ch = inputs[0][0]; if (!ch) return true;
     for (let i = 0; i < ch.length; i++) {
-      this.acc += 1;
-      if (this.acc >= this.ratio) { this.acc -= this.ratio; const s = Math.max(-1, Math.min(1, ch[i])); this.buf.push(s < 0 ? s * 32768 : s * 32767); }
+      this.sum += ch[i]; this.n += 1; this.acc += 1;
+      if (this.acc >= this.ratio) {               // average the samples in each step: a simple anti-alias filter
+        this.acc -= this.ratio;
+        const s = Math.max(-1, Math.min(1, this.sum / this.n)); this.sum = 0; this.n = 0;
+        this.buf.push(s < 0 ? s * 32768 : s * 32767);
+      }
     }
-    if (this.buf.length >= 1600) { this.port.postMessage(Int16Array.from(this.buf).buffer, []); this.buf = []; }
+    if (this.buf.length >= 1600) this.send();
     return true;
   }
 }
@@ -119,18 +127,28 @@ async function startMic() {
   ctx = new AudioContext();
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
   node = new AudioWorkletNode(ctx, "down");
-  node.port.onmessage = (e) => { if (ws && ws.readyState === 1) ws.send(e.data); };
+  node.port.onmessage = (e) => {
+    if (e.data === "flushed") return;
+    if (recording && ws && ws.readyState === 1) ws.send(e.data);
+  };
   ctx.createMediaStreamSource(stream).connect(node);
   recording = true;
   $("mic").classList.add("on"); $("mic").setAttribute("aria-pressed", "true"); $("mic").textContent = "⏺ सुन रहा हूँ… (दबाएँ जब बोल चुके)";
 }
 
-function stopMic() {
+async function stopMic() {
   if (!recording) return;
+  // Flush the last partial chunk, then stop; mic_end goes only after every audio frame was sent.
+  await new Promise((resolve) => {
+    const done = (e) => { if (e.data === "flushed") resolve(); };
+    node.port.addEventListener("message", done);
+    node.port.postMessage("flush");
+    setTimeout(resolve, 300);
+  });
   recording = false;
   stream.getTracks().forEach(t => t.stop());
-  ctx.close();
-  ws.send(JSON.stringify({ type: "mic_end" }));
+  await ctx.close();
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "mic_end" }));
   $("mic").classList.remove("on"); $("mic").setAttribute("aria-pressed", "false"); $("mic").textContent = "🎤 बोलिए";
 }
 

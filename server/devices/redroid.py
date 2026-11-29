@@ -37,6 +37,7 @@ class RedroidPool:
             drv = AdbDriver(host, s.adb_server_host, s.adb_server_port)
             await drv.connect()
             registry.register(drv)
+            registry.pinned.add(host)
             self._leases[sid] = host
             log.info("leased %s to %s", host, sid)
             return drv
@@ -46,6 +47,7 @@ class RedroidPool:
             host = self._leases.pop(sid, None)
         if host is None:
             return
+        registry.pinned.discard(host)
         drv = registry.get(host)
         if drv is not None:
             await self.reset(drv)  # type: ignore[arg-type]

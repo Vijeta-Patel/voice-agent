@@ -17,10 +17,17 @@ class PaymentBlocked(RuntimeError):
 
 
 _PAY_WORDS = re.compile(
-    r"\b(pay|pay now|proceed to pay|place order|confirm( payment| order)?|make payment|buy now|"
-    r"bhugtan|bhugtaan|bharein|भुगतान|भरें|पे करें)\b",
+    r"\b(pay|payment|pay now|proceed to pay(ment)?|place (your )?order|order now|confirm( payment| order| and pay)?|"
+    r"make payment|buy now|checkout|check out|send money|recharge( now)?|book now|transfer money|"
+    r"bhugtan|bhugtaan|bharein|paise bhejo)\b"
+    r"|भुगतान|भरें|पे करें|पेमेंट|ऑर्डर करें|पैसे भेजें",  # Devanagari: no \b (vowel signs break word boundaries)
     re.IGNORECASE,
 )
+
+
+def _inside(inner: UIElement, outer: UIElement) -> bool:
+    a, b = inner.bounds, outer.bounds
+    return inner is not outer and a != (0, 0, 0, 0) and b[0] <= a[0] and b[1] <= a[1] and a[2] <= b[2] and a[3] <= b[3]
 
 
 def needs_family_approval(amount: float) -> bool:
@@ -43,19 +50,31 @@ def guard_single_payment(session: Session) -> None:
 
 
 def is_payment_action(screen: Screen, target: UIElement | None) -> bool:
-    """Does tapping `target` move money? The planner's taps on these must go through the gate."""
+    """Does tapping `target` move money? The planner's, MCP's and take-over taps on these must go through the gate.
+    Reads the element's own labels AND the labels drawn inside it (apps often put "Pay ₹500" on a child view).
+    `target=None` means a coordinate tap that hit no known element: refused if any payment words are on screen."""
     if target is None:
-        return False
-    label = f"{target.text} {target.desc} {target.resource_id.rsplit('/', 1)[-1].replace('_', ' ')}"
-    return bool(_PAY_WORDS.search(label))
+        return bool(_PAY_WORDS.search(screen.visible_text()))
+    parts = [target.text, target.desc, target.resource_id.rsplit("/", 1)[-1].replace("_", " ")]
+    parts += [f"{e.text} {e.desc}" for e in screen.elements if _inside(e, target)]
+    return bool(_PAY_WORDS.search(" ".join(parts)))
 
 
-def forbid_secret_entry(target: UIElement | None) -> None:
-    """The agent never types into password/PIN fields."""
+_PIN_CODE = re.compile(r"pin ?code|postal|zip", re.IGNORECASE)  # address fields, not secrets
+
+
+def forbid_secret_entry(target: UIElement | None, screen: Screen | None = None) -> None:
+    """The agent never types into password/PIN fields. With no target (typing into whatever has focus),
+    every text box on `screen` is checked, so focus can't land on a PIN box unnoticed."""
     if target is None:
+        for e in (screen.elements if screen else []):
+            if e.editable:
+                forbid_secret_entry(e)
         return
-    label = f"{target.text} {target.desc} {target.resource_id}".casefold()
-    if target.password or any(w in label for w in ("password", "upi pin", "mpin", " pin", "passcode")):
+    label = f" {target.text} {target.desc} {target.resource_id}".casefold()
+    if _PIN_CODE.search(label) and not target.password:
+        return
+    if target.password or any(w in label for w in ("password", "upi pin", "mpin", " pin", "passcode", "_pin", "/pin")):
         raise PaymentBlocked("refusing to type into a password/PIN field")
 
 

@@ -80,6 +80,8 @@ class AnthropicLLM:
             raise LLMError(f"LLM error {e.status_code}: {e.message}") from e
         if resp.stop_reason == "refusal":
             raise LLMError("LLM declined this request")
+        if resp.stop_reason == "max_tokens":
+            raise LLMError("LLM reply was cut off; not acting on a partial tool call")
         text = " ".join(b.text for b in resp.content if b.type == "text").strip()
         for b in resp.content:
             if b.type == "tool_use":
@@ -112,7 +114,13 @@ class OpenAICompatLLM:
             raise LLMError(f"LLM unreachable: {e}") from e
         if r.status_code != 200:
             raise LLMError(f"LLM error {r.status_code}: {r.text[:200]}")
-        msg = (r.json().get("choices") or [{}])[0].get("message") or {}
+        try:
+            choice = (r.json().get("choices") or [{}])[0]
+        except (ValueError, AttributeError) as e:
+            raise LLMError(f"LLM returned invalid JSON: {r.text[:120]}") from e
+        if choice.get("finish_reason") == "length":
+            raise LLMError("LLM reply was cut off; not acting on a partial tool call")
+        msg = choice.get("message") or {}
         text = (msg.get("content") or "").strip()
         for tc in msg.get("tool_calls") or []:
             fn = tc.get("function") or {}
