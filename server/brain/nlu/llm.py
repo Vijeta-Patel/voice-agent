@@ -39,6 +39,41 @@ SCHEMA = {
 }
 
 
+def _to_result(data: dict, lang: str) -> NLUResult:
+    digits = lambda s: "".join(ch for ch in str(s or "") if ch.isdigit()) or None  # noqa: E731
+    return NLUResult(
+        intent=data.get("intent", "unknown"),
+        slots=Slots(
+            provider=data.get("provider") or None,
+            consumer_no=digits(data.get("consumer_no")),
+            app=data.get("app") or None,
+            otp=digits(data.get("otp")),
+            items=[Item(name=str(i["name"]).casefold(), qty=max(1, int(i.get("qty", 1))))
+                   for i in data.get("items") or [] if i.get("name")],
+        ),
+        confidence=max(0.0, min(1.0, float(data.get("confidence", 0)))),
+        lang=lang,
+    )
+
+
+class ToolNLU:
+    """Any provider from brain/llm.py (OpenAI-compatible etc.): one `classify` tool call with SCHEMA as parameters."""
+
+    def __init__(self, llm) -> None:
+        self.llm = llm
+
+    async def parse(self, text: str, lang: str, state: str | None = None) -> NLUResult:
+        call = await self.llm.choose(
+            SYSTEM + "\nAlways answer by calling the classify tool exactly once.",
+            f"Dialog state: {state or 'IDLE'}\nUser said: {text}",
+            [{"name": "classify", "description": "Report the intent and slots of the user's request.",
+              "parameters": SCHEMA}],
+        )
+        if call is None or call.name != "classify":
+            raise RuntimeError("LLM did not classify")
+        return _to_result(call.args, lang)
+
+
 class LLMNLU:
     def __init__(self, api_key: str, model: str = "") -> None:
         self.client = anthropic.AsyncAnthropic(api_key=api_key, timeout=8.0, max_retries=1)
@@ -54,27 +89,15 @@ class LLMNLU:
         )
         if resp.stop_reason != "end_turn":
             raise RuntimeError(f"LLM stopped: {resp.stop_reason}")
-        data = json.loads(next(b.text for b in resp.content if b.type == "text"))
-        digits = lambda s: "".join(ch for ch in s if ch.isdigit()) or None  # noqa: E731
-        return NLUResult(
-            intent=data["intent"],
-            slots=Slots(
-                provider=data["provider"] or None,
-                consumer_no=digits(data["consumer_no"]),
-                app=data["app"] or None,
-                otp=digits(data["otp"]),
-                items=[Item(name=i["name"].casefold(), qty=max(1, i["qty"])) for i in data["items"]],
-            ),
-            confidence=max(0.0, min(1.0, float(data["confidence"]))),
-            lang=lang,
-        )
+        return _to_result(json.loads(next(b.text for b in resp.content if b.type == "text")), lang)
 
 
-def make_llm_nlu() -> LLMNLU | None:
+def make_llm_nlu() -> LLMNLU | ToolNLU | None:
     s = get_settings()
     if not s.llm_enabled:
         return None
-    if s.llm_provider.casefold() != "anthropic":
-        log.warning("LLM_PROVIDER=%s not supported for NLU; using rules only", s.llm_provider)
-        return None
-    return LLMNLU(s.llm_api_key, s.llm_model)
+    if s.llm_provider.strip().casefold() in ("anthropic", "claude"):
+        return LLMNLU(s.llm_api_key, s.llm_model)  # structured outputs
+    from ..llm import get_llm  # teammate's multi-provider client
+    llm = get_llm()
+    return ToolNLU(llm) if llm is not None else None

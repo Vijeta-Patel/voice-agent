@@ -22,6 +22,8 @@ docker compose up --build
 Open <http://localhost:3000> for the dashboard and <http://localhost:3000/talk> for the voice page.
 **No keys are needed to start.** Features without a key say "key not set", and you can type instead of speaking.
 
+**Try Flow 1 without Twilio:** the dashboard's call simulator runs the same phone-call dialog with typed or dictated text and browser speech.
+
 Health: `curl localhost:3000/health` → `{"status":"ok"}`. Status of every integration: `curl localhost:3000/api/config`.
 
 ## Optional keys (`.env`, copy from `.env.example`)
@@ -29,7 +31,7 @@ Health: `curl localhost:3000/health` → `{"status":"ok"}`. Status of every inte
 | Variable | Enables | Without it |
 |---|---|---|
 | `WISPR_API_KEY` | Speech-to-text on the voice page and phone calls | Type instead of speaking |
-| `LLM_PROVIDER=anthropic`, `LLM_API_KEY`, `LLM_MODEL` | LLM planner for open-ended phone tasks; LLM fallback for understanding unclear requests | Rule-based understanding; scripted skills (open/find app, Blinkit order, bill payment) still work |
+| `LLM_PROVIDER` (`anthropic`, `openai`, `groq`, `openrouter`, `gemini`), `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` (any other OpenAI-compatible endpoint) | LLM planner for open-ended phone tasks; LLM fallback for understanding unclear requests. Anthropic defaults to `claude-opus-5-5` | Rule-based understanding; scripted skills (open/find app, Blinkit order, bill payment) still work; the dashboard says "LLM key not set" for other tasks |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `PUBLIC_BASE_URL` | Phone calls (Flow 1) and real SMS | SMS goes to the mock outbox on the dashboard |
 | `REDROID_HOSTS` | Cloud Android phones for Flow 1 (e.g. `redroid-1:5555`) | Flow 1 has no device |
 | `PAYMENT_APPROVAL_LIMIT` (default 2000) | Above this amount the family must press Approve | |
@@ -58,6 +60,12 @@ docker compose --profile android up
 Then set `REDROID_HOSTS=redroid-1:5555`. Each call leases one instance, and it is reset (browser data cleared, home screen) after the call.
 
 Flow 1 pays through a **demo bill portal** served by this app at `/demo/bill`. It is clearly marked as a demo, is not a real provider, and moves no money. That keeps the demo safe and repeatable.
+
+## Dashboard (Flow 3)
+
+At <http://localhost:3000>: pick a device, watch the screen live (~1 fps) with the current target highlighted, read the step log with screenshots, type or dictate a command (dictation with the Wispr Flow desktop app), press **Stop**, **Take over** (click the screenshot to tap, type box), and **Approve/Reject** payments above the limit. The mock SMS outbox and the integration status ("key not set") are shown there too.
+
+Phone calls (Flow 1, needs Twilio keys and a public URL such as a tunnel): point the Twilio number's voice webhook at `PUBLIC_BASE_URL/telephony/incoming`.
 
 ## MCP server
 

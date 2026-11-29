@@ -37,3 +37,17 @@ def test_llm_error_falls_back_to_rules_and_skipped_when_sure():
     assert asyncio.run(NLU(llm).parse("asdf")).intent == "unknown"
     assert asyncio.run(NLU(llm).parse("whatsapp kholo")).intent == "open_app"
     assert len(llm.client.messages.calls) == 1  # confident rule result: no LLM call
+
+
+def test_tool_nlu_for_other_providers():
+    from server.brain.llm import ToolCall
+    from server.brain.nlu.llm import ToolNLU
+
+    class FakeLLM:
+        name = "fake"
+
+        async def choose(self, system, user, tools):
+            assert tools[0]["name"] == "classify"
+            return ToolCall("classify", {"intent": "pay_bill", "consumer_no": "12 34 56", "items": [], "confidence": 0.8})
+    r = asyncio.run(ToolNLU(FakeLLM()).parse("bill", "hi"))
+    assert r.intent == "pay_bill" and r.slots.consumer_no == "123456" and r.slots.app is None
