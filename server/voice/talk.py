@@ -13,6 +13,7 @@ from ..brain.execute import execute
 from ..brain.nlu.intent import nlu
 from ..brain.nlu.lang import detect_language
 from ..brain.nlu.rules import classify_yes_no, is_stop_command
+from ..brain.planner import planner
 from ..brain.prompts import t
 from ..brain.runtime import Cancelled, runtime
 from ..brain.safety import (PaymentBlocked, cancel_all, guard_single_payment, needs_family_approval,
@@ -107,8 +108,12 @@ class TalkAgent:
             await self._order(r.slots.items)
         elif r.intent in ("find_app", "open_app") and r.slots.app:
             await self._open(r.slots.app, highlight=r.intent == "find_app")
-        elif r.intent == "help":
-            await self.say(t("cant_do_yet", lang))
+        elif r.intent == "device_task" and planner.llm is not None:
+            await self.set_state("RUNNING")
+            # No `consent` here: the planner stops at any payment button (Blinkit orders use the scripted path).
+            await planner.run(text, self.dev, self.session.id, lang=lang, speak=self.say, channel=self.channel,
+                              session=self.session)
+            await self.set_state("IDLE")
         else:
             await self.say(t("cant_do_yet", lang))
 

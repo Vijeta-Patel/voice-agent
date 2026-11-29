@@ -130,6 +130,58 @@ PROMPTS: dict[str, dict[str, str]] = {
         "hi": "Yeh suvidha abhi chalu nahi hai.",
         "en": "This feature is not set up yet.",
     },
+    "payment_needs_voice": {
+        "hi": "Bhugtan ke liye phone wale vyakti ka bolkar haan zaroori hai. Main yahan ruk raha hoon.",
+        "en": "A payment needs a spoken yes from the phone's owner. I am stopping here.",
+    },
+    "llm_not_set": {
+        "hi": "Yeh kaam karne ke liye LLM key set nahi hai. Main sirf app khol ya dhoondh sakta hoon.",
+        "en": "LLM key not set. I can only open or find apps without it.",
+    },
+    "busy": {
+        "hi": "Ek minute, main abhi pichhla kaam kar raha hoon. Rokna ho to 'ruko' boliye.",
+        "en": "One moment, I am still working on the last task. Say stop to cancel it.",
+    },
+    "done": {
+        "hi": "Ho gaya.",
+        "en": "Done.",
+    },
+    "wait_fetching": {
+        "hi": "Ek minute. Main aapka bill dekh raha hoon.",
+        "en": "One moment. I am checking your bill.",
+    },
+    "bill_not_found": {
+        "hi": "Is number ka bill nahi mila. Kripya number dobara boliye.",
+        "en": "I could not find a bill for this number. Please say the number again.",
+    },
+    "ask_next_chunk_done": {
+        "hi": "Aage ke teen ank boliye. Number poora ho gaya ho to 'ho gaya' boliye.",
+        "en": "Say the next three digits. If the number is complete, say 'done'.",
+    },
+    "call_bill_only": {
+        "hi": "Phone call par main abhi bijli ka bill bhar sakta hoon. Kya aap bill bharna chahte hain? Haan ya nahi boliye.",
+        "en": "On a phone call I can pay your electricity bill. Do you want to pay it? Say yes or no.",
+    },
+    "ask_pay_bill_yes_no": {
+        "hi": "Kya aap bijli ka bill bharna chahte hain?",
+        "en": "Do you want to pay your electricity bill?",
+    },
+    "otp_invalid": {
+        "hi": "OTP sahi nahi tha. Paise nahi kate. Surakshit rehne ke liye main dobara koshish nahi karunga.",
+        "en": "The OTP was not accepted. No money was taken. To stay safe I will not try again.",
+    },
+    "device_unavailable": {
+        "hi": "Abhi bill bharne ki seva uplabdh nahi hai. Kripya thodi der baad call kijiye.",
+        "en": "The bill service is not available right now. Please call again later.",
+    },
+    "goodbye": {
+        "hi": "Dhanyavaad. Namaste.",
+        "en": "Thank you. Goodbye.",
+    },
+    "stt_not_set": {
+        "hi": "Maaf kijiye, abhi main sun nahi pa raha hoon. Speech key set nahi hai.",
+        "en": "Sorry, I cannot listen right now. The speech-to-text key is not set.",
+    },
 }
 
 

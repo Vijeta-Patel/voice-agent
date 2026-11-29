@@ -69,6 +69,7 @@ class ApprovalNeededEvent(BaseModel):
     type: Literal["approval_needed"] = "approval_needed"
     amount: float
     payee: str = ""
+    session_id: str = ""  # lets the dashboard approve exactly this payment
 
 
 class TranscriptEvent(BaseModel):
