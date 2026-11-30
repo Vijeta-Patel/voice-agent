@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 
 from ..brain.cart import Cart
 from ..brain.execute import execute
-from ..brain.nlu.intent import nlu
+from ..brain.nlu.intent import extract_items, nlu
 from ..brain.nlu.lang import detect_language
 from ..brain.nlu.rules import classify_yes_no, is_stop_command
 from ..brain.planner import planner
@@ -79,7 +79,9 @@ class TalkAgent:
 
     async def _handle(self, text: str) -> None:
         try:
-            if self.session.state == "CONFIRM_PAYMENT":
+            if self.session.state == "ASK_ITEMS":
+                await self._on_items(text)
+            elif self.session.state == "CONFIRM_PAYMENT":
                 await self._on_consent(text)
             elif self.session.state == "CART_REVIEW":
                 await self._on_cart_reply(text)
@@ -98,6 +100,13 @@ class TalkAgent:
 
     async def _on_command(self, text: str) -> None:
         lang = self.session.lang
+        if planner.llm is not None:  # LLM key set: no fixed scripts, the planner does the whole task
+            await self.set_state("RUNNING")
+            # No `consent` passed: the planner stops at any payment and asks the person to finish it.
+            await planner.run(text, self.dev, self.session.id, lang=lang, speak=self.say, channel=self.channel,
+                              session=self.session)
+            await self.set_state("IDLE")
+            return
         r = await nlu.parse(text, lang, self.session.state)
         if r.intent == "unknown" or self._low_confidence(text, r.confidence):
             self.session.failed_hearings += 1
@@ -126,8 +135,19 @@ class TalkAgent:
             await self.say(t("app_not_found", lang, app=app) if "not installed" in res.reason else t("escalate", lang))
         await self.set_state("IDLE")
 
+    async def _on_items(self, text: str) -> None:
+        items = extract_items(text)
+        if not items:
+            await self.say(t("ask_items", self.session.lang))
+            return
+        await self._order(items)
+
     async def _order(self, items) -> None:
         lang = self.session.lang
+        if not items:  # "order something for me": ask what, one question at a time
+            await self.say(t("ask_items", lang))
+            await self.set_state("ASK_ITEMS")
+            return
         await self.set_state("RUNNING")
         res = await execute(blinkit.blinkit_order_steps(items, lang), self.dev, self.session.id, self.say, self.channel)
         if not res.ok:

@@ -54,7 +54,9 @@ def incoming_twiml(base_url: str, caller: str = "", call_sid: str = "") -> str:
     params = "".join(f"<Parameter name={quoteattr(k)} value={quoteattr(v)}/>"
                      for k, v in (("caller", caller), ("call_sid", call_sid)) if v)
     return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
-            f"<Start><Stream url={quoteattr(stream_url(base_url))} track=\"inbound_track\">{params}</Stream></Start>"
+            f"<Start><Stream url={quoteattr(stream_url(base_url))} track=\"inbound_track\""
+            f" statusCallback={quoteattr(base_url.rstrip('/') + '/telephony/stream-status')}"
+            f' statusCallbackMethod="POST">{params}</Stream></Start>'
             '<Pause length="600"/></Response>')
 
 
@@ -200,7 +202,7 @@ class TwilioCall:
         self.call_sid = start.get("callSid", "")
         params = start.get("customParameters") or {}
         self.caller = params.get("caller", "")
-        session = Session(id=self.sid, channel="call", lang="hi")
+        session = Session(id=self.sid, channel="call", lang="en")
         bills = ScriptedBillService(self.sid, lambda text: tts.speak(self.sid, text, session.lang),
                                     pool.lease, pool.release)
         self.dialog = Dialog(session, CallIOAdapter(self.sid, self), bills, caller=self.caller)

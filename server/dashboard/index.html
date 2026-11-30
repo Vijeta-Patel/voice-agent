@@ -10,21 +10,8 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <img id="mood" src="/static/cats/cali-nap.svg" alt="Agent is idle" title="idle" width="60" height="56" class="pixelated mood">
-    <div>
-      <h1>Family dashboard</h1>
-    </div>
-  </div>
-  <ul id="status" class="chips" aria-label="Integrations"><li>checking… (missing keys show “key not set”)</li></ul>
-</header>
-
 <div id="approval" class="approval" hidden role="alertdialog" aria-live="assertive">
-  <div>
-    <strong>Approval needed</strong>
-    <span id="approvalText"></span>
-  </div>
+  <div><strong>Approve payment?</strong> <span id="approvalText"></span></div>
   <div class="approval-actions">
     <button id="approve" class="btn ok">Approve</button>
     <button id="reject" class="btn">Reject</button>
@@ -32,40 +19,31 @@
 </div>
 
 <main class="layout">
-  <aside class="col side">
-    <section class="card">
-      <div class="card-head"><h2>Phones</h2><button id="refresh" class="btn small">Refresh</button></div>
-      <ul id="devices" class="devices"><li class="muted">Loading…</li></ul>
-      <p class="hint">Plug in a phone with USB debugging on, or start Redroid with
-        <code>docker compose --profile android up</code>.</p>
-    </section>
-
-    <section class="card">
-      <h2>Call simulator</h2>
-      <div class="row">
-        <button id="simStart" class="btn">Start call</button>
-        <button id="simEnd" class="btn" disabled>Hang up</button>
-        <label class="check"><input id="simTts" type="checkbox" checked> speak</label>
-      </div>
-      <ol id="simLog" class="chat"></ol>
-      <form id="simForm" class="row" autocomplete="off">
-        <input id="simText" placeholder="bijli ka bill bharna hai" disabled>
-        <button class="btn" disabled id="simSend">Send</button>
-      </form>
-    </section>
-
-    <section class="card">
-      <h2>SMS outbox</h2>
-      <ol id="sms" class="sms"></ol>
-    </section>
+  <!-- 1. cute sidebar: status cat + phones -->
+  <aside class="sidebar">
+    <img id="mood" src="/static/cats/cali-nap.svg" alt="Agent is idle" title="idle" width="90" height="84" class="pixelated mood">
+    <h1 id="screenTitle">No phone</h1>
+    <span id="state" class="state">idle</span>
+    <div class="side-head"><h2>Phones</h2><button id="refresh" class="btn small" aria-label="Refresh">↻</button></div>
+    <ul id="devices" class="devices"><li class="muted">…</li></ul>
+    <ul id="status" class="chips" aria-label="Integrations"><li>checking… (missing keys show “key not set”)</li></ul>
   </aside>
 
-  <section class="col center">
+  <!-- 2. chat -->
+  <section class="chatcol card">
+    <h2>Chat</h2>
+    <ol id="transcript" class="chat"></ol>
+    <p id="notice" class="notice" role="status"></p>
+    <form id="cmdForm" class="cmd" autocomplete="off">
+      <input id="cmd" placeholder="WhatsApp kholo" disabled>
+      <button id="cmdRun" class="btn primary" disabled>Send</button>
+    </form>
+    <button id="stop" class="btn stop" disabled>Stop</button>
+  </section>
+
+  <!-- 3. phone + details -->
+  <section class="phonecol">
     <section class="card screen-card">
-      <div class="card-head">
-        <h2 id="screenTitle">No phone selected</h2>
-        <span id="state" class="state">idle</span>
-      </div>
       <div id="screenWrap" class="screen-wrap">
         <img id="screen" alt="Live phone screen" hidden>
         <div id="hl" class="hl" hidden></div>
@@ -73,36 +51,30 @@
       </div>
       <div class="row takeover-row">
         <label class="switch"><input id="takeover" type="checkbox" disabled> Take over</label>
-        <span class="hint" id="takeoverHint">Pauses the agent. Then click the screen to tap.</span>
+        <span class="hint" id="takeoverHint"></span>
       </div>
       <form id="typeForm" class="row" hidden autocomplete="off">
         <input id="typeText" placeholder="Type on the phone">
         <button class="btn">Type</button>
       </form>
     </section>
-  </section>
-
-  <section class="col right">
-    <section class="card">
-      <h2>Ask</h2>
-      <form id="cmdForm" class="cmd" autocomplete="off">
-        <input id="cmd" placeholder="WhatsApp kholo" disabled>
-        <button id="cmdRun" class="btn primary" disabled>Run</button>
-      </form>
-      <button id="stop" class="btn stop" disabled>Stop</button>
-      <p class="hint">Dictate with the Wispr Flow desktop app straight into the box. Stop halts the agent at once.</p>
-      <p id="notice" class="notice" role="status"></p>
-    </section>
-
-    <section class="card">
-      <h2>Conversation</h2>
-      <ol id="transcript" class="chat"></ol>
-    </section>
-
-    <section class="card">
-      <h2>Step log</h2>
-      <ol id="steps" class="steps"></ol>
-    </section>
+    <div class="below">
+      <section class="card"><h2>Steps</h2><ol id="steps" class="steps"></ol></section>
+      <section class="card" hidden aria-hidden="true"><!-- call simulator: removed from the UI, code kept -->
+        <h2>Call</h2>
+        <div class="row">
+          <button id="simStart" class="btn">Start</button>
+          <button id="simEnd" class="btn" disabled>Hang up</button>
+          <label class="check"><input id="simTts" type="checkbox" checked> speak</label>
+        </div>
+        <ol id="simLog" class="chat"></ol>
+        <form id="simForm" class="row" autocomplete="off">
+          <input id="simText" placeholder="bijli ka bill bharna hai" disabled>
+          <button class="btn" disabled id="simSend">Send</button>
+        </form>
+      </section>
+      <section class="card"><h2>SMS</h2><ol id="sms" class="sms"></ol></section>
+    </div>
   </section>
 </main>
 

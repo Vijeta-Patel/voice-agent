@@ -1,7 +1,7 @@
 // Family dashboard (C9). Talks to the server over WebSockets only (contract 7.4).
 const $ = (id) => document.getElementById(id);
 const wsBase = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
-const LABELS = { wispr: "Wispr STT", llm: "LLM planner", twilio: "Twilio", redis: "Redis" };
+const LABELS = { stt: "Speech-to-text", llm: "LLM", twilio: "Twilio" };
 const LANG_TAG = { hi: "hi-IN", en: "en-IN", mr: "mr-IN", ta: "ta-IN", te: "te-IN", kn: "kn-IN", bn: "bn-IN" };
 
 let device = null;      // selected device id
@@ -33,9 +33,9 @@ async function loadStatus() {
     const cfg = await (await fetch("/api/config")).json();
     $("status").innerHTML = Object.entries(LABELS).map(([k, label]) => {
       const on = !!cfg[k];
-      const txt = on ? (k === "llm" && cfg.llm_provider ? cfg.llm_provider : "on") : (k === "redis" ? "in-memory" : "key not set");
+      const txt = on ? (k === "llm" && cfg.llm_provider ? cfg.llm_provider : (k === "stt" ? cfg.stt : "on")) : "key not set";
       return `<li class="${on ? "on" : "off"}">${label}: <b>${esc(txt)}</b></li>`;
-    }).join("") + `<li>Redroid: <b>${cfg.redroid}</b></li><li>Approval above <b>₹${cfg.payment_approval_limit}</b></li>`;
+    }).join("");
   } catch { $("status").innerHTML = "<li class='off'>server unreachable</li>"; }
 }
 
@@ -235,7 +235,7 @@ function simEnable(on) {
 }
 $("simStart").onclick = () => {
   $("simLog").innerHTML = "";
-  const q = new URLSearchParams({ lang: "hi" });
+  const q = new URLSearchParams({ lang: "en" });
   if (device) q.set("device", device);
   simWs = new WebSocket(`${wsBase}/ws/callsim?${q}`);
   simWs.onopen = () => { simEnable(true); $("simText").focus(); };

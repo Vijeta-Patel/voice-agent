@@ -48,6 +48,39 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Voice Agent for Bharat", lifespan=lifespan)
 
 
+# The app has no login. Anything arriving through a public tunnel (Twilio's webhook) may only reach
+# /telephony/*; the dashboard, voice page, MCP and controls answer only on this machine (or `adb reverse`).
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+_LAN_PREFIXES = ("192.168.", "10.", "172.")
+
+
+def _is_local(host: str) -> bool:
+    name = host.rsplit(":", 1)[0] if not host.startswith("[") else host.split("]")[0] + "]"
+    return name in _LOCAL_HOSTS or name.startswith(_LAN_PREFIXES) or name in ("app", "host.docker.internal", "testserver")
+
+
+class TunnelGuard:
+    """ASGI middleware: covers WebSockets too (the dashboard socket can approve payments and send commands)."""
+
+    def __init__(self, app_):
+        self.app = app_
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            host = dict(scope.get("headers") or []).get(b"host", b"").decode()
+            path = scope.get("path", "")
+            if not _is_local(host) and not path.startswith(("/telephony/", "/health")):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                await Response("Not available from outside this machine.", status_code=403)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(TunnelGuard)
+
+
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
@@ -58,13 +91,14 @@ async def api_config() -> dict:
     s = get_settings()
     return {
         "wispr": s.wispr_enabled,
+        "stt": s.stt_provider,
         "llm": s.llm_enabled,
         "twilio": s.twilio_enabled,
         "redis": getattr(app.state, "sessions", None) is not None and app.state.sessions.kind == "redis",
         "redroid": len(s.redroid_list),
         "devices": len(registry.list()),
         "payment_approval_limit": s.payment_approval_limit,
-        "llm_provider": s.llm_provider if s.llm_enabled else "",
+        "llm_provider": s.provider if s.llm_enabled else "",
         "vad": "webrtcvad" if webrtcvad is not None else "energy",
     }
 
@@ -270,17 +304,39 @@ async def api_device_stop(device_id: str) -> dict:
 async def telephony_incoming(request: Request) -> Response:
     """Twilio voice webhook. Verifies X-Twilio-Signature when TWILIO_AUTH_TOKEN and PUBLIC_BASE_URL are set."""
     s = get_settings()
-    form = {k: str(v) for k, v in (await request.form()).items()}
+    # Signature covers EVERY posted field, including empty ones: parse the raw body, keep blanks.
+    from urllib.parse import parse_qsl
+    raw = (await request.body()).decode()
+    form = dict(parse_qsl(raw, keep_blank_values=True))
     base = s.public_base_url.rstrip("/")
     if s.twilio_auth_token and base:
-        if not valid_signature(s.twilio_auth_token, base + "/telephony/incoming", form,
-                               request.headers.get("x-twilio-signature", "")):
+        sig = request.headers.get("x-twilio-signature", "")
+        if s.twilio_verify_signature and not valid_signature(s.twilio_auth_token, base + "/telephony/incoming", form, sig):
+            # Diagnose: which URL did Twilio actually sign? (typo/space/slash in the console URL)
+            seen = str(request.url).replace("http://", "https://", 1)
+            variants = {"as received": seen, "trailing slash": base + "/telephony/incoming/",
+                        "leading space": " " + base + "/telephony/incoming"}
+            hit = [k for k, u in variants.items() if valid_signature(s.twilio_auth_token, u, form, sig)]
+            log.warning("bad Twilio signature: expected URL %s; matches %s; received %s; %d fields: %s",
+                        base + "/telephony/incoming", hit or "none", seen, len(form), sorted(form))
+            log.warning("AccountSid in request %s the one in .env (request ...%s, .env ...%s)",
+                        "MATCHES" if form.get("AccountSid") == s.twilio_account_sid else "DIFFERS FROM",
+                        form.get("AccountSid", "")[-6:], s.twilio_account_sid[-6:])
             raise HTTPException(403, "bad Twilio signature")
     if not base:
         proto = request.headers.get("x-forwarded-proto", request.url.scheme)
         base = f"{'https' if proto == 'https' else 'http'}://{request.headers.get('host', request.url.netloc)}"
     xml = incoming_twiml(base, caller=form.get("From", ""), call_sid=form.get("CallSid", ""))
     return Response(xml, media_type="application/xml")
+
+
+@app.post("/telephony/stream-status")
+async def telephony_stream_status(request: Request) -> Response:
+    """Twilio reports stream-started / stream-stopped / stream-error here (with an error code)."""
+    from urllib.parse import parse_qsl
+    form = dict(parse_qsl((await request.body()).decode(), keep_blank_values=True))
+    log.warning("twilio stream status: %s", {k: v for k, v in form.items() if k.startswith("Stream") or k == "CallSid"})
+    return Response(status_code=204)
 
 
 @app.websocket("/telephony/stream")
@@ -317,7 +373,7 @@ async def ws_talk(ws: WebSocket, device_id: str) -> None:
         async with send_lock:
             await ws.send_json(msg)
 
-    agent = TalkAgent(dev, send, lang=ws.query_params.get("lang", "hi"))
+    agent = TalkAgent(dev, send, lang=ws.query_params.get("lang", "en"))
     control.bind(device_id, agent.session.id)  # dashboard Stop / Approve reach this voice page too
     stt = get_stt()
     audio = bytearray()
@@ -326,7 +382,7 @@ async def ws_talk(ws: WebSocket, device_id: str) -> None:
     async def transcribe(pcm: bytes) -> None:
         try:
             if isinstance(stt, FakeSTT):
-                await send({"type": "error", "text": "Wispr key not set: type your request instead"})
+                await send({"type": "error", "text": "Speech-to-text key not set: type instead"})
                 return
             res = await stt.transcribe(pcm16_to_wav(pcm), agent.session.lang)
             await agent.on_text(res.text)

@@ -96,7 +96,7 @@ def make_llm_nlu() -> LLMNLU | ToolNLU | None:
     s = get_settings()
     if not s.llm_enabled:
         return None
-    if s.llm_provider.strip().casefold() in ("anthropic", "claude"):
+    if s.provider in ("anthropic", "claude"):
         return LLMNLU(s.llm_api_key, s.llm_model)  # structured outputs
     from ..llm import get_llm  # teammate's multi-provider client
     llm = get_llm()

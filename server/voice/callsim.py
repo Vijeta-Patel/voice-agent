@@ -71,7 +71,7 @@ async def run_callsim(ws: WebSocket, device_id: str | None, caller: str = "+9100
                 pass
 
     sid = f"sim-{uuid.uuid4().hex[:8]}"
-    session = Session(id=sid, channel="call", lang=ws.query_params.get("lang", "hi"))
+    session = Session(id=sid, channel="call", lang=ws.query_params.get("lang", "en"))
     lease, release = device_lease(device_id)
     bills = ScriptedBillService(sid, lambda text: tts.speak(sid, text, session.lang), lease, release)
     dialog = Dialog(session, SimIO(sid, send), bills, caller=caller)

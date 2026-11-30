@@ -9,6 +9,7 @@ Providers:
                              OpenAI endpoint, a local server): set LLM_BASE_URL for anything but api.openai.com
 Tools are given once in a neutral shape: {"name", "description", "parameters": <JSON schema>}.
 """
+import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
@@ -22,6 +23,9 @@ log = logging.getLogger("llm")
 
 ANTHROPIC_DEFAULT_MODEL = "claude-opus-5-5"
 OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
+# Default model per OpenAI-compatible provider, so LLM_API_KEY alone is enough (LLM_MODEL overrides).
+DEFAULT_MODELS = {"openai": "gpt-4o-mini", "groq": "openai/gpt-oss-120b",
+                  "openrouter": "openai/gpt-4o-mini", "gemini": "gemini-2.0-flash"}
 OPENAI_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
     "groq": "https://api.groq.com/openai/v1",
@@ -106,12 +110,22 @@ class OpenAICompatLLM:
             "tool_choice": "auto",
             "parallel_tool_calls": False,
         }
-        try:
-            async with httpx.AsyncClient(timeout=60) as c:
-                r = await c.post(f"{self.base_url}/chat/completions", json=body,
-                                 headers={"Authorization": f"Bearer {self.api_key}"})
-        except httpx.HTTPError as e:
-            raise LLMError(f"LLM unreachable: {e}") from e
+        for attempt in range(4):
+            try:
+                async with httpx.AsyncClient(timeout=60) as c:
+                    r = await c.post(f"{self.base_url}/chat/completions", json=body,
+                                     headers={"Authorization": f"Bearer {self.api_key}"})
+            except httpx.HTTPError as e:
+                raise LLMError(f"LLM unreachable: {e}") from e
+            if r.status_code != 429 or attempt == 3:
+                break
+            # Free tiers (Groq) limit tokens per minute: wait as told, then retry instead of failing the task.
+            try:
+                wait = float(r.headers.get("retry-after", "5"))
+            except ValueError:
+                wait = 5.0
+            log.info("LLM rate limited; retrying in %.1fs", min(wait, 20))
+            await asyncio.sleep(min(wait, 20))
         if r.status_code != 200:
             raise LLMError(f"LLM error {r.status_code}: {r.text[:200]}")
         try:
@@ -147,11 +161,11 @@ def get_llm() -> LLM | None:
     s = get_settings()
     if not s.llm_enabled:
         return None
-    provider = s.llm_provider.strip().casefold()
+    provider = s.provider
     if provider in ("anthropic", "claude"):
         return AnthropicLLM(s.llm_api_key, s.llm_model)
     base = s.llm_base_url or OPENAI_BASE_URLS.get(provider, "")
     if not base:
         log.warning("unknown LLM_PROVIDER %r and no LLM_BASE_URL; LLM disabled", s.llm_provider)
         return None
-    return OpenAICompatLLM(s.llm_api_key, s.llm_model, base)
+    return OpenAICompatLLM(s.llm_api_key, s.llm_model or DEFAULT_MODELS.get(provider, OPENAI_DEFAULT_MODEL), base)

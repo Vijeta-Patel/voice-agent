@@ -16,11 +16,14 @@ class Settings(BaseSettings):
     llm_base_url: str = ""  # OpenAI-compatible endpoints only
 
     wispr_api_key: str = ""
+    elevenlabs_api_key: str = ""  # speech-to-text fallback while Wispr API access is pending
 
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_phone_number: str = ""
     public_base_url: str = ""
+    # Verify X-Twilio-Signature on /telephony/incoming. Only turn off for a local demo behind the tunnel guard.
+    twilio_verify_signature: bool = True
 
     adb_server_host: str = ""
     adb_server_port: int = 5037
@@ -36,11 +39,27 @@ class Settings(BaseSettings):
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.llm_provider and self.llm_api_key)
+        return bool(self.llm_api_key and self.provider)
+
+    @property
+    def provider(self) -> str:
+        """LLM_PROVIDER if given, else worked out from the key's prefix (so only LLM_API_KEY is needed)."""
+        if self.llm_provider.strip():
+            return self.llm_provider.strip().casefold()
+        k = self.llm_api_key.strip()
+        for prefix, name in (("sk-ant-", "anthropic"), ("gsk_", "groq"), ("sk-or-", "openrouter"),
+                             ("AIza", "gemini"), ("sk-", "openai")):
+            if k.startswith(prefix):
+                return name
+        return "openai" if k and self.llm_base_url else ""
 
     @property
     def wispr_enabled(self) -> bool:
         return bool(self.wispr_api_key)
+
+    @property
+    def stt_provider(self) -> str:
+        return "wispr" if self.wispr_api_key else ("elevenlabs" if self.elevenlabs_api_key else "")
 
     @property
     def twilio_enabled(self) -> bool:

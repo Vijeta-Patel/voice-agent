@@ -60,12 +60,20 @@ code { font: 12px var(--mono); background: var(--paper); border-radius: 6px; pad
 .chips .on b { color: var(--ok); }
 .chips .off b { color: var(--orange-ink); }
 
-/* layout */
-.layout { display: grid; grid-template-columns: minmax(260px, 320px) minmax(300px, 1fr) minmax(300px, 400px); gap: 18px; padding: 6px 24px 28px; align-items: start; }
-.col { display: grid; gap: 18px; min-width: 0; }
+/* layout: cute sidebar | chat | phone */
+.layout { display: grid; grid-template-columns: 220px minmax(280px, 360px) minmax(0, 1fr); gap: 18px; padding: 18px 24px 28px; align-items: start; min-height: 100vh; }
+.sidebar { position: sticky; top: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 16px; background: var(--card); border-radius: 24px; box-shadow: 0 8px 24px -20px rgba(28, 28, 28, .2); }
+.sidebar h1 { font: 600 20px/1.2 var(--display); text-align: center; overflow-wrap: anywhere; }
+.side-head { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 18px; }
+.sidebar .devices { width: 100%; }
+.sidebar .chips { flex-direction: column; align-items: flex-start; width: 100%; margin-top: 18px; gap: 2px; }
+.chatcol { display: flex; flex-direction: column; min-height: 70vh; position: sticky; top: 18px; }
+.chatcol h2.sub { margin-top: 20px; margin-bottom: 10px; }
+.chatcol .chat { max-height: none; flex: 1; overflow-y: auto; }
+.phonecol { display: grid; gap: 18px; min-width: 0; }
+.below { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
 .card { background: var(--card); border-radius: 20px; padding: 18px; min-width: 0; box-shadow: 0 8px 24px -20px rgba(28, 28, 28, .2); }
-.card > h2, .card-head { margin-bottom: 12px; }
-.card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card > h2 { margin-bottom: 12px; }
 .row { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 .row input { flex: 1; min-width: 0; }
 
@@ -132,7 +140,7 @@ input:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outl
 .sms li.muted { background: none; padding: 0; color: var(--faint); }
 
 /* approval banner */
-.approval { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 24px 12px; padding: 14px 20px; background: var(--orange-soft); border-radius: 18px; box-shadow: inset 0 0 0 1.5px var(--orange); }
+.approval { position: sticky; top: 0; z-index: 5; margin-top: 12px !important; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 24px 12px; padding: 14px 20px; background: var(--orange-soft); border-radius: 18px; box-shadow: inset 0 0 0 1.5px var(--orange); }
 .approval[hidden] { display: none; }
 .approval strong { font: 600 16px var(--display); margin-right: 8px; }
 .approval-actions { display: flex; gap: 8px; }
@@ -142,14 +150,52 @@ dialog::backdrop { background: rgba(28, 28, 28, .35); }
 dialog img { max-height: 80vh; max-width: 90vw; display: block; margin-bottom: 10px; border-radius: 12px; }
 
 @media (max-width: 1100px) {
-  .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .side { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); order: 3; }
+  .layout { grid-template-columns: 200px minmax(0, 1fr); }
+  .phonecol { grid-column: 1 / -1; }
 }
 @media (max-width: 720px) {
   .top, .layout { padding-left: 16px; padding-right: 16px; }
   .approval { margin-left: 16px; margin-right: 16px; }
   .layout { grid-template-columns: minmax(0, 1fr); }
-  .right { order: 1; } .center { order: 2; }
+  .sidebar, .chatcol { position: static; } .chatcol { min-height: 0; }
   .screen-wrap { min-height: 260px; }
   .brand h1 { font-size: 22px; } .brand h1 span { display: block; margin: 2px 0 0; font-size: 16px; }
 }
+
+/* Full-height, edge-to-edge layout: every column reaches the bottom and resizes with the window. */
+html, body { height: 100%; }
+.layout { height: 100vh; min-height: 0; align-items: stretch; padding: 16px; gap: 16px;
+  grid-template-columns: clamp(180px, 15vw, 240px) clamp(260px, 26vw, 400px) minmax(0, 1fr); }
+.sidebar, .chatcol { position: static; height: 100%; min-height: 0; overflow-y: auto; }
+.chatcol { min-height: 0; }
+.phonecol { min-height: 0; grid-template-rows: minmax(0, 1fr) minmax(160px, 32%); }
+.screen-card { display: flex; flex-direction: column; min-height: 0; }
+.screen-wrap { flex: 1; min-height: 0; }
+.screen-wrap img#screen { max-height: 100%; }
+.below { min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.below .card { min-height: 0; overflow-y: auto; }
+.below .chat, .below .steps, .below .sms { max-height: none; }
+@media (max-width: 1100px) {
+  .layout { height: auto; grid-template-columns: 180px minmax(0, 1fr); }
+  .phonecol { grid-template-rows: 70vh auto; }
+  .below { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .sidebar, .chatcol { height: auto; }
+}
+
+/* Chat: messages scroll on top, input + Stop pinned at the bottom */
+.chatcol { display: flex; flex-direction: column; }
+.chatcol .chat { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding-right: 4px; }
+.chatcol .notice { min-height: 0; margin: 6px 0 0; }
+.chatcol .cmd { margin-top: 10px; }
+.chatcol .btn.stop { margin-top: 10px; }
+
+/* Minimal scrollbars: thin, no white track, thumb only while you need it */
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+*:hover { scrollbar-color: var(--paw) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: transparent; border-radius: 6px; }
+*:hover::-webkit-scrollbar-thumb { background: var(--paw); }

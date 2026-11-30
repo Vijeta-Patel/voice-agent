@@ -26,9 +26,21 @@ Run `cp .env.example .env`, fill in only what you have, then restart. `curl loca
 | Key | Turns on | Get it from |
 |---|---|---|
 | `WISPR_API_KEY` | Speech-to-text | Wispr / hackathon organisers (api-docs.wisprflow.ai) |
-| `LLM_PROVIDER`, `LLM_API_KEY` | Multi-step phone tasks | Anthropic, Groq, OpenAI, OpenRouter or Gemini: the "API keys" page of each |
-| `TWILIO_*`, `PUBLIC_BASE_URL` | Real calls and SMS | console.twilio.com; `ngrok http 3000` for the URL (webhook: `/telephony/incoming`) |
+| `ELEVENLABS_API_KEY` | Speech-to-text fallback, used only when no Wispr key is set | elevenlabs.io → profile → API Keys |
+| `LLM_API_KEY` | The LLM planner: any task in any app, from what's on screen (provider detected from the key) | Groq (free tier), Anthropic, OpenAI, OpenRouter or Gemini: the "API keys" page of each |
+| `TWILIO_*`, `PUBLIC_BASE_URL` | Real calls and SMS | console.twilio.com; a tunnel such as `cloudflared tunnel --url http://localhost:3000` for the URL (webhook: `/telephony/incoming`) |
 | `REDROID_HOSTS` | Cloud Android for Flow 1 | `redroid-1:5555` after `docker compose --profile android up` (needs `sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"`) |
+
+Without an LLM key, simple requests ("open WhatsApp", "I can't find Instagram") still work through built-in rules.
+
+## Status
+
+| | |
+|---|---|
+| Dashboard controls a real phone (LLM planner, live screen, Stop) | Tested on an Android 16 phone over USB |
+| Phone chat page `/talk`, typed or dictated with the Wispr Flow keyboard | Tested on the same phone |
+| Phone calls over Twilio | Built and unit-tested. Our Twilio **trial** account plays only Twilio's own test message and never runs app instructions, so a live call needs a paid account |
+| Wispr API mic button | Built; our Wispr API org was still awaiting verification |
 
 ## Connect a phone
 

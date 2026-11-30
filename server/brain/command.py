@@ -77,6 +77,11 @@ class CommandRunner:
         lang = self.lang
         await self.state("RUNNING")
         try:
+            if planner.llm is not None:  # LLM key set: the planner reads the screen and decides every step
+                result = await planner.run(text, self.dev, self.sid, lang=lang, speak=self.say, channel=self.channel)
+                log.info("command %r -> %s in %d steps", text, result.status, result.steps)
+                return
+            # No key: rule-based fallback for opening / finding apps only.
             r = await nlu.parse(text, lang, None)
             if r.intent in ("open_app", "find_app") and r.slots.app and r.confidence >= 0.9:
                 app = r.slots.app

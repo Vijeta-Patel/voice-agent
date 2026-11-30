@@ -179,5 +179,39 @@ class FakeSTT:
         yield STTResult(text=text.strip(), final=True, lang=lang_hint)
 
 
-def get_stt() -> WisprSTT | FakeSTT:
-    return WisprSTT() if get_settings().wispr_enabled else FakeSTT()
+class ElevenLabsSTT:
+    """Fallback speech-to-text (ElevenLabs Scribe) used only when no Wispr key is set. One clip in, text out."""
+
+    URL = "https://api.elevenlabs.io/v1/speech-to-text"
+
+    def __init__(self, api_key: str | None = None) -> None:
+        self.api_key = api_key if api_key is not None else get_settings().elevenlabs_api_key
+
+    async def transcribe(self, wav: bytes, lang_hint: str | None = None, timeout: float = 30) -> STTResult:
+        if not self.api_key:
+            raise STTNotConfigured("ELEVENLABS_API_KEY not set")
+        data = {"model_id": "scribe_v1"}
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as c:
+                r = await c.post(self.URL, headers={"xi-api-key": self.api_key}, data=data,
+                                 files={"file": ("audio.wav", wav, "audio/wav")})
+        except httpx.HTTPError as e:
+            raise STTError(f"ElevenLabs unreachable: {e!r}") from e
+        if r.status_code != 200:
+            raise STTError(f"ElevenLabs {r.status_code}: {r.text[:200]}")
+        try:
+            body = r.json()
+        except ValueError as e:
+            raise STTError("ElevenLabs returned invalid JSON") from e
+        lang = (body.get("language_code") or "")[:2] or None
+        return STTResult(text=(body.get("text") or "").strip(), final=True, lang=lang)
+
+
+def get_stt() -> "WisprSTT | ElevenLabsSTT | FakeSTT":
+    """Wispr Flow first (the sponsor STT); ElevenLabs only while no Wispr key is set; else typed input."""
+    s = get_settings()
+    if s.wispr_enabled:
+        return WisprSTT()
+    if s.elevenlabs_api_key:
+        return ElevenLabsSTT()
+    return FakeSTT()

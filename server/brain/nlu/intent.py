@@ -198,6 +198,10 @@ class RuleNLU:
             slots.items, slots.app = items, app or "Blinkit"
             return NLUResult(intent="order_groceries", slots=slots, confidence=0.9 if _has(n, _ORDER) else 0.6, lang=lang)
 
+        if _has(n, _ORDER) and not app and not _has(n, _TASK) and not _has(n, _HELP):
+            # "order something for me" / "kuch mangao": an order with no items yet -> ask what to order
+            return NLUResult(intent="order_groceries", slots=slots, confidence=0.8, lang=lang)
+
         if _has(n, _FIND) and app:
             slots.app = app
             return NLUResult(intent="find_app", slots=slots, confidence=0.9, lang=lang)

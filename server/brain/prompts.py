@@ -126,6 +126,10 @@ PROMPTS: dict[str, dict[str, str]] = {
         "hi": "Yeh kaam main abhi nahi kar sakta. Aap app khulwa sakte hain ya saman mangwa sakte hain.",
         "en": "I can't do that yet. I can open an app or order groceries for you.",
     },
+    "ask_items": {
+        "hi": "Zaroor. Kya mangana hai? Jaise doodh, bread, ande.",
+        "en": "Sure. What should I order? For example milk, bread, eggs.",
+    },
     "key_not_set": {
         "hi": "Yeh suvidha abhi chalu nahi hai.",
         "en": "This feature is not set up yet.",

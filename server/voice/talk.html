@@ -1,85 +1,81 @@
 <!doctype html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Voice page</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Agent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&family=Fredoka:wght@400;500;600&display=swap">
 <style>
-  /* Same look as the dashboard (from research-chat-agent): warm paper, ink, calico orange, Fredoka, pixel cats. */
-  :root { --paper:#f4f2ee; --card:#fff; --warm:#e6e4df; --ink:#1c1c1c; --muted:#6b6b6b; --faint:#737373; --line:#e3e3e3; --paw:#c9c4ba;
-          --accent:#0077cc; --accent-soft:#e5f4ff; --orange:#ff8133; --orange-soft:#fff0e6; --stop:#d64545; --stop-ink:#fff;
-          --sans:"DM Sans", system-ui, "Noto Sans", "Noto Sans Devanagari", sans-serif; --mono:"DM Mono", ui-monospace, monospace;
-          --display:"Fredoka", "DM Sans", system-ui, "Noto Sans Devanagari", sans-serif; }
-  @media (prefers-color-scheme: dark) { :root { --paper:#121110; --card:#1f1e1c; --warm:#2a2826; --ink:#ededed; --muted:#a3a3a3; --faint:#8f8f8f;
-          --line:#2e2c29; --paw:#4a4640; --accent:#0099ff; --accent-soft:rgba(0,153,255,.14); --orange-soft:rgba(255,129,51,.14); --stop:#ff6b6b; --stop-ink:#1c1c1c; } }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--paper); color:var(--ink); font:300 20px/1.45 var(--sans); }
-  .pixelated { image-rendering: pixelated; }
-  @media (prefers-color-scheme: dark) { .pixelated { filter: drop-shadow(0 0 1px rgba(255,255,255,.55)); } }
-  @keyframes cat-hop { 0%, 60%, 100% { transform: translateY(0); } 20% { transform: translateY(-12px); } 40% { transform: translateY(-4px); } }
-  @keyframes cat-look { 0%, 49.9% { transform: scaleX(1); } 50%, 100% { transform: scaleX(-1); } }
-  @keyframes cat-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-  #mood.listening { animation: cat-look 1.6s steps(1) infinite; }
-  #mood.working { animation: cat-hop 1.1s steps(6) infinite; }
-  #mood.speaking { animation: cat-bob .4s steps(2) infinite; }
-  @media (prefers-reduced-motion: reduce) { #mood { animation: none !important; } }
-  @keyframes pulse { 50% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(255,129,51,.25); } }
-  header { display:flex; gap:12px; align-items:center; padding:16px; flex-wrap:wrap; max-width:792px; margin:0 auto; }
-  header h1 { font:600 26px var(--display); margin:0 auto 0 0; display:flex; align-items:center; gap:10px; }
-  select { font:400 17px var(--sans); padding:9px 14px; border-radius:16px; border:0; background:var(--card); color:var(--ink); }
-  main { max-width:792px; margin:0 auto; padding:0 16px 24px; display:grid; gap:16px; }
-  .bubble-row { display:flex; gap:12px; align-items:flex-end; }
-  .bubble-row img { flex:none; }
-  #caption { flex:1; min-height:120px; font:500 clamp(26px,5vw,38px)/1.3 var(--display); background:var(--card); border-radius:20px 20px 20px 6px; padding:22px 24px;
-             box-shadow:0 10px 28px -22px rgba(28,28,28,.3); }
-  #you { font-size:21px; color:var(--muted); min-height:30px; text-align:right; }
-  .row { display:flex; gap:12px; }
-  #mic { flex:1; height:130px; border-radius:16px; border:0; font:600 30px var(--display); background:var(--orange); color:#1c1c1c; cursor:pointer; }
-  #mic.on { animation:pulse 1s infinite; }
-  #stop { width:150px; height:130px; border-radius:16px; border:0; font:600 28px var(--display); background:var(--stop); color:var(--stop-ink); cursor:pointer; }
-  #mic:focus-visible, #stop:focus-visible, form button:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
-  form { display:flex; gap:8px; }
-  form input { flex:1; font:300 19px var(--sans); padding:14px 20px; border-radius:16px; border:0; background:var(--card); color:var(--ink); min-width:0; }
-  form input::placeholder { color:var(--faint); }
-  form button { font:500 19px var(--display); padding:14px 22px; border-radius:16px; border:0; background:var(--ink); color:var(--card); cursor:pointer; }
-  #cart { background:var(--card); border-radius:24px; padding:18px 22px; font-size:24px; }
-  #cart strong { font:600 22px var(--display); }
+  :root { --paper:#f4f2ee; --card:#fff; --warm:#e6e4df; --ink:#1c1c1c; --muted:#6b6b6b; --faint:#737373; --paw:#c9c4ba;
+          --accent:#0077cc; --accent-soft:#e5f4ff; --orange:#ff8133; --stop:#d64545; --stop-ink:#fff;
+          --sans:"DM Sans", system-ui, "Noto Sans", sans-serif; --mono:"DM Mono", ui-monospace, monospace;
+          --display:"Fredoka", "DM Sans", system-ui, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --paper:#121110; --card:#1f1e1c; --warm:#2a2826; --ink:#ededed; --muted:#a3a3a3;
+          --faint:#8f8f8f; --paw:#4a4640; --accent:#0099ff; --accent-soft:rgba(0,153,255,.16); --stop:#ff6b6b; --stop-ink:#1c1c1c; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:300 17px/1.45 var(--sans);
+         display:flex; flex-direction:column; height:100dvh; }
+  .pixelated { image-rendering:pixelated; }
+  @media (prefers-color-scheme: dark) { .pixelated { filter:drop-shadow(0 0 1px rgba(255,255,255,.55)); } }
+  @keyframes cat-hop { 0%, 60%, 100% { transform:translateY(0); } 20% { transform:translateY(-8px); } 40% { transform:translateY(-3px); } }
+  @keyframes cat-look { 0%, 49.9% { transform:scaleX(1); } 50%, 100% { transform:scaleX(-1); } }
+  @keyframes cat-bob { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(-2px); } }
+  #mood.listening { animation:cat-look 1.6s steps(1) infinite; }
+  #mood.working { animation:cat-hop 1.1s steps(6) infinite; }
+  #mood.speaking { animation:cat-bob .4s steps(2) infinite; }
+  @media (prefers-reduced-motion: reduce) { #mood { animation:none !important; } }
+
+  header { display:flex; align-items:center; gap:12px; padding:max(12px, env(safe-area-inset-top)) 16px 12px; background:var(--card); }
+  header .who { flex:1; min-width:0; }
+  header h1 { margin:0; font:600 19px/1.2 var(--display); }
+  #status { font:12px var(--mono); color:var(--faint); }
+  select { font:400 13px var(--sans); padding:6px 8px; border:0; border-radius:10px; background:var(--paper); color:var(--ink); max-width:120px; }
+
+  #log { flex:1; overflow-y:auto; list-style:none; margin:0; padding:16px; display:flex; flex-direction:column; gap:8px; }
+  #log li { max-width:82%; padding:10px 14px; border-radius:18px; font-size:17px; overflow-wrap:anywhere; }
+  #log li.agent { align-self:flex-start; background:var(--card); border-bottom-left-radius:6px; }
+  #log li.user { align-self:flex-end; background:var(--ink); color:var(--card); border-bottom-right-radius:6px; }
+  #cart { margin:0 16px 8px; padding:12px 16px; background:var(--card); border-radius:16px; font-size:16px; }
   #cart[hidden] { display:none; }
-  #cart ul { padding-left:1.2em; margin:8px 0; }
-  #cart li { margin:6px 0; }
-  #cart li::marker { color:var(--orange); }
-  #total { font-family:var(--mono); font-size:20px; }
-  #status { font:13px var(--mono); color:var(--faint); text-align:center; }
-  #err { color:var(--stop); font-size:18px; min-height:24px; text-align:center; }
-  @media (max-width:520px) { #stop { width:104px; } #mic { font-size:24px; } .bubble-row img { width:30px; height:28px; } }
+  #cart strong { font:600 15px var(--display); }
+  #cart ul { margin:6px 0; padding-left:1.1em; } #cart li::marker { color:var(--orange); }
+  #total { font:14px var(--mono); }
+  #err { margin:0 16px; color:var(--stop); font-size:14px; min-height:0; }
+  #err:empty { display:none; }
+
+  .bar { display:flex; gap:8px; align-items:center; padding:10px 12px max(10px, env(safe-area-inset-bottom)); background:var(--card); }
+  form { flex:1; display:flex; gap:8px; min-width:0; }
+  form input { flex:1; min-width:0; font:300 17px var(--sans); padding:12px 16px; border:0; border-radius:22px; background:var(--paper); color:var(--ink); }
+  form input::placeholder { color:var(--faint); }
+  .round { flex:none; width:46px; height:46px; border:0; border-radius:50%; font:500 18px var(--display); cursor:pointer; display:grid; place-items:center; }
+  #send { background:var(--ink); color:var(--card); }
+  #mic { background:var(--orange); color:#1c1c1c; }
+  #mic.on { animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 8px rgba(255,129,51,.25); } }
+  #stop { background:var(--stop); color:var(--stop-ink); font-size:13px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  * { scrollbar-width:thin; scrollbar-color:transparent transparent; }
+  *::-webkit-scrollbar { width:0; height:0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Voice page</h1>
+  <img id="mood" src="/static/cats/cali-nap.svg" alt="Ready" title="Ready" width="45" height="42" class="pixelated">
+  <div class="who"><h1>Agent</h1><div id="status">ready</div></div>
   <select id="device" aria-label="Phone"></select>
-  <select id="lang" aria-label="Language">
-    <option value="hi">हिंदी</option><option value="en">English</option><option value="mr">मराठी</option>
-  </select>
+  <select id="lang" aria-label="Language"><option value="en">English</option><option value="hi">Hindi</option><option value="mr">Marathi</option></select>
 </header>
-<main>
-  <div class="bubble-row">
-    <img id="mood" src="/static/cats/cali-nap.svg" alt="Ready" title="Ready" width="60" height="56" class="pixelated">
-    <div id="caption" aria-live="polite">…</div>
-  </div>
-  <div id="you"></div>
-  <div class="row">
-    <button id="mic" aria-pressed="false">🎤 बोलिए</button>
-    <button id="stop">रुको</button>
-  </div>
-  <form id="typed"><input id="text" placeholder="या लिखिए…" autocomplete="off"><button>भेजें</button></form>
-  <section id="cart" hidden><strong>टोकरी / Cart</strong><ul id="items"></ul><div id="total"></div></section>
-  <div id="err" role="alert"></div>
-  <div id="status"></div>
-</main>
+<ol id="log" aria-live="polite"></ol>
+<section id="cart" hidden><strong>Cart</strong><ul id="items"></ul><div id="total"></div></section>
+<div id="err" role="alert"></div>
+<div class="bar">
+  <form id="typed" autocomplete="off"><input id="text" placeholder="Message" enterkeyhint="send"><button id="send" class="round" aria-label="Send">➤</button></form>
+  <button id="mic" class="round" aria-pressed="false" aria-label="Speak">🎤</button>
+  <button id="stop" class="round" aria-label="Stop">Stop</button>
+</div>
 <script>
 const $ = (id) => document.getElementById(id);
 // The cat beside the caption shows what's happening: napping = ready, looking around = listening,
@@ -91,6 +87,14 @@ function mood(m) {
   $("mood").alt = $("mood").title = { ready: "Ready", listening: "Listening", working: "Working on the phone", speaking: "Speaking" }[m];
 }
 let lastState = "IDLE";
+// Chat: one bubble per line; a reconnect's repeated greeting isn't shown twice.
+function bubble(who, text) {
+  const log = $("log"), last = log.lastElementChild;
+  if (last && last.dataset.who === who && last.textContent === text) return;
+  const li = document.createElement("li");
+  li.className = who; li.dataset.who = who; li.textContent = text;
+  log.append(li); log.scrollTop = log.scrollHeight;
+}
 let ws = null, ctx = null, node = null, stream = null, recording = false;
 const langTag = (l) => ({hi:"hi-IN", en:"en-IN", mr:"mr-IN", ta:"ta-IN", te:"te-IN", kn:"kn-IN", bn:"bn-IN"}[l] || "hi-IN");
 
@@ -117,13 +121,13 @@ function connect() {
   if (ws) ws.close();
   const id = $("device").value;
   $("err").textContent = "";
-  if (!id) { $("caption").textContent = "Phone connect kijiye (USB debugging)."; return; }
+  if (!id) { bubble("agent", "Connect a phone to start."); return; }
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/talk/${encodeURIComponent(id)}?lang=${$("lang").value}`);
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.type === "say") { $("caption").textContent = m.text; speak(m.text, m.lang); }
-    else if (m.type === "transcript" && m.who === "user") $("you").textContent = "आप: " + m.text;
-    else if (m.type === "state") { lastState = m.state; $("status").textContent = m.state; mood(m.state === "RUNNING" ? "working" : "ready"); }
+    if (m.type === "say") { bubble("agent", m.text); speak(m.text, m.lang); }
+    else if (m.type === "transcript" && m.who === "user") bubble("user", m.text);
+    else if (m.type === "state") { lastState = m.state; $("status").textContent = m.state.toLowerCase().replace(/_/g, " "); mood(m.state === "RUNNING" ? "working" : "ready"); }
     else if (m.type === "error") $("err").textContent = m.text;
     else if (m.type === "cart") {
       $("cart").hidden = !m.items.length;
@@ -131,7 +135,7 @@ function connect() {
       $("total").textContent = m.total != null ? `Total ₹${m.total}` : "";
     }
   };
-  ws.onclose = () => { $("status").textContent = "disconnected"; };
+  ws.onclose = () => { $("status").textContent = "reconnecting"; setTimeout(() => { if (!document.hidden) connect(); }, 1500); };
 }
 
 // Mic: capture, downsample to 16 kHz mono PCM16, stream binary frames; mic_end on release.
@@ -174,7 +178,7 @@ async function startMic() {
   ctx.createMediaStreamSource(stream).connect(node);
   recording = true;
   mood("listening");
-  $("mic").classList.add("on"); $("mic").setAttribute("aria-pressed", "true"); $("mic").textContent = "⏺ सुन रहा हूँ… (दबाएँ जब बोल चुके)";
+  $("mic").classList.add("on"); $("mic").setAttribute("aria-pressed", "true"); $("mic").textContent = "■";
 }
 
 async function stopMic() {
@@ -191,7 +195,7 @@ async function stopMic() {
   await ctx.close();
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "mic_end" }));
   mood("working");
-  $("mic").classList.remove("on"); $("mic").setAttribute("aria-pressed", "false"); $("mic").textContent = "🎤 बोलिए";
+  $("mic").classList.remove("on"); $("mic").setAttribute("aria-pressed", "false"); $("mic").textContent = "🎤";
 }
 
 $("mic").onclick = () => recording ? stopMic() : startMic();
@@ -199,10 +203,15 @@ $("stop").onclick = () => { speechSynthesis.cancel(); if (recording) stopMic(); 
 $("typed").onsubmit = (e) => {
   e.preventDefault();
   const v = $("text").value.trim();
-  if (v && ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: "text", text: v })); $("text").value = ""; }
+  if (!v) return;
+  if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: "text", text: v })); $("text").value = ""; return; }
+  connect();  // socket died while in the background: reconnect, then send
+  ws.addEventListener("open", () => { ws.send(JSON.stringify({ type: "text", text: v })); $("text").value = ""; }, { once: true });
 };
 $("device").onchange = connect;
 $("lang").onchange = () => ws && ws.send(JSON.stringify({ type: "lang", lang: $("lang").value }));
+// Phones drop a backgrounded page's socket (switching apps/keyboards): reconnect when the page is visible again.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && (!ws || ws.readyState > 1)) connect(); });
 loadDevices();
 </script>
 </body>

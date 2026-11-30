@@ -37,7 +37,7 @@ def test_ws_open_app_and_stop():
             assert ("open_app", "com.whatsapp") in dev.calls
             ws.send_bytes(b"\0" * 40000)
             ws.send_json({"type": "mic_end"})
-            assert "Wispr key not set" in recv_until(ws, lambda m: m["type"] == "error")[-1]["text"]
+            assert "Speech-to-text key not set" in recv_until(ws, lambda m: m["type"] == "error")[-1]["text"]
             ws.send_json({"type": "text", "text": "ruko"})
             assert recv_until(ws, lambda m: m["type"] == "say")[-1]["text"].startswith("Theek hai, maine sab rok")
     finally:

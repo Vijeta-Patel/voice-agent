@@ -54,8 +54,9 @@ class RedroidPool:
         log.info("released %s from %s", host, sid)
 
     async def reset(self, drv: AdbDriver) -> None:
-        """Best effort: wipe browser state (session cookies, typed numbers) and go home."""
-        for pkg in RESET_PACKAGES:
+        """Best effort: wipe browser state (session cookies, typed numbers) and go home.
+        Only Redroid/network devices are wiped; a USB phone (someone's own phone) just goes home."""
+        for pkg in (RESET_PACKAGES if ":" in drv.device_id else ()):
             try:
                 await drv._shell("pm", "clear", pkg)
             except DeviceError:
