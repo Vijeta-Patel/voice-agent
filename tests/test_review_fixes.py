@@ -47,3 +47,8 @@ def test_stop_and_yes_no_in_context():
     assert not is_stop_command("ek minute ruko", expecting_digits=True)
     assert is_stop_command("ruko", expecting_digits=True) and is_stop_command("ek minute ruko")
     assert classify_yes_no("nahi ji") == "no" and classify_yes_no("haan ji") == "yes"
+
+
+def test_long_sentence_with_stop_is_a_task_not_a_stop():
+    assert not is_stop_command("open the cart, go to checkout and stop before paying")
+    assert is_stop_command("stop") and is_stop_command("please stop it now")

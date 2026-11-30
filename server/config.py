@@ -39,7 +39,8 @@ class Settings(BaseSettings):
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.llm_api_key and self.provider)
+        # The Claude Agent SDK uses the local Claude Code login, so it needs no key.
+        return self.provider == "claude-agent-sdk" or bool(self.llm_api_key and self.provider)
 
     @property
     def provider(self) -> str:

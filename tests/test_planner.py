@@ -60,7 +60,8 @@ def test_planner_opens_app_and_finishes(monkeypatch):
     res = run(Planner(llm).run("WhatsApp kholo", dev, "pl-1", speak=speak))
     assert res.ok and res.status == "done" and res.steps == 2
     assert ("open_app", "WhatsApp") in dev.calls
-    assert said == ["Main WhatsApp khol raha hoon.", "WhatsApp khul gaya."]
+    # The named app is opened directly before planning, then the planner continues and finishes.
+    assert said[0] == "Main WhatsApp khol raha hoon." and said[-1] == "WhatsApp khul gaya."
     steps = [q.get_nowait() for _ in range(q.qsize())]
     assert any(e.get("type") == "step" and e["action"] == "open_app WhatsApp" and e["png_b64"] for e in steps)
     assert "n0 TextView \"WhatsApp\"" in llm.prompts[0]

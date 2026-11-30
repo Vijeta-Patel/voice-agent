@@ -28,6 +28,7 @@ Run `cp .env.example .env`, fill in only what you have, then restart. `curl loca
 | `WISPR_API_KEY` | Speech-to-text | Wispr / hackathon organisers (api-docs.wisprflow.ai) |
 | `ELEVENLABS_API_KEY` | Speech-to-text fallback, used only when no Wispr key is set | elevenlabs.io → profile → API Keys |
 | `LLM_API_KEY` | The LLM planner: any task in any app, from what's on screen (provider detected from the key) | Groq (free tier), Anthropic, OpenAI, OpenRouter or Gemini: the "API keys" page of each |
+| `LLM_PROVIDER=claude-agent-sdk` (no key) | Same planner, using this machine's Claude Code login. Used for our demo video. Needs `pip install claude-agent-sdk` and the server run outside Docker | Claude Code installed and logged in |
 | `TWILIO_*`, `PUBLIC_BASE_URL` | Real calls and SMS | console.twilio.com; a tunnel such as `cloudflared tunnel --url http://localhost:3000` for the URL (webhook: `/telephony/incoming`) |
 | `REDROID_HOSTS` | Cloud Android for Flow 1 | `redroid-1:5555` after `docker compose --profile android up` (needs `sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"`) |
 

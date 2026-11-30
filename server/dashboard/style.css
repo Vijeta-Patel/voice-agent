@@ -199,3 +199,19 @@ html, body { height: 100%; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb { background: transparent; border-radius: 6px; }
 *:hover::-webkit-scrollbar-thumb { background: var(--paw); }
+
+/* Integration status is not shown on the dashboard (still available at /api/config). */
+#status { display: none !important; }
+
+/* Growing chat box */
+.chatcol .cmd { align-items: flex-end; }
+#cmd { flex: 1; min-width: 0; resize: none; overflow-y: auto; font: 300 15px/1.4 var(--sans); padding: 10px 14px;
+  border: 0; border-radius: 12px; background: var(--paper); color: var(--ink); max-height: 160px; }
+#cmd::placeholder { color: var(--faint); }
+#cmd:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Chat: a thin, always-visible, soft scrollbar (no white track) */
+.chatcol .chat, #cmd { scrollbar-width: thin; scrollbar-color: var(--paw) transparent; }
+.chatcol .chat::-webkit-scrollbar, #cmd::-webkit-scrollbar { width: 5px; }
+.chatcol .chat::-webkit-scrollbar-track, #cmd::-webkit-scrollbar-track { background: transparent; }
+.chatcol .chat::-webkit-scrollbar-thumb, #cmd::-webkit-scrollbar-thumb { background: var(--paw); border-radius: 5px; }

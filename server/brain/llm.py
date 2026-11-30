@@ -155,6 +155,44 @@ def set_llm(llm: LLM | None) -> None:
     _override = llm
 
 
+class AgentSDKLLM:
+    """Claude through the Claude Agent SDK (runs on the machine's Claude Code login; no API key).
+    No built-in tools are enabled: Claude only answers with the one action it picks, as JSON."""
+
+    name = "claude-agent-sdk"
+
+    def __init__(self, model: str = "") -> None:
+        self.model = model or "claude-sonnet-5-5"
+
+    async def choose(self, system: str, user: str, tools: list[dict]) -> ToolCall | None:
+        from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
+
+        spec = "\n".join(f"- {t['name']}: {t['description']} Arguments (JSON schema): {json.dumps(t['parameters'])}"
+                         for t in tools)
+        prompt = (f"{user}\n\nAvailable actions:\n{spec}\n\nReply with ONLY one JSON object and nothing else: "
+                  '{"name": "<action name>", "args": {...}}')
+        options = ClaudeAgentOptions(system_prompt=system, allowed_tools=[], max_turns=3, model=self.model)
+        text = ""
+        try:
+            async for msg in query(prompt=prompt, options=options):
+                if isinstance(msg, AssistantMessage):
+                    text += "".join(b.text for b in msg.content if isinstance(b, TextBlock))
+        except Exception as e:  # noqa: BLE001 - CLI missing, not logged in, network, turn limit
+            if "{" not in text:  # no usable answer at all
+                raise LLMError(f"Claude Agent SDK failed: {e}") from e
+        start = text.find("{")
+        if start < 0:
+            return ToolCall(name="", text=text.strip()) if text.strip() else None
+        try:  # the FIRST complete JSON object; anything after it (a second object, prose) is ignored
+            data, _ = json.JSONDecoder().raw_decode(text[start:])
+        except json.JSONDecodeError as e:
+            raise LLMError(f"Claude Agent SDK returned invalid JSON: {text[:120]}") from e
+        if not isinstance(data, dict):
+            raise LLMError("Claude Agent SDK returned a non-object")
+        args = data.get("args") if isinstance(data.get("args"), dict) else {}
+        return ToolCall(name=str(data.get("name", "")), args=args, text="")
+
+
 def get_llm() -> LLM | None:
     if _override is not None:
         return _override
@@ -162,6 +200,8 @@ def get_llm() -> LLM | None:
     if not s.llm_enabled:
         return None
     provider = s.provider
+    if provider == "claude-agent-sdk":
+        return AgentSDKLLM(s.llm_model)
     if provider in ("anthropic", "claude"):
         return AnthropicLLM(s.llm_api_key, s.llm_model)
     base = s.llm_base_url or OPENAI_BASE_URLS.get(provider, "")

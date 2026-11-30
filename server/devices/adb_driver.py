@@ -116,12 +116,20 @@ class AdbDriver:
 
     async def get_screen(self) -> Screen:
         async with self.dump_lock:
-            raw = (await self._adb("exec-out", "uiautomator", "dump", "/dev/tty")).decode(errors="replace")
-            if "<hierarchy" not in raw:
-                # Some devices can't dump to /dev/tty; fall back to a file (removed first so it can't be stale).
-                await self._shell("rm", "-f", "/sdcard/window_dump.xml")
-                await self._shell("uiautomator", "dump", "/sdcard/window_dump.xml")
-                raw = await self._shell("cat", "/sdcard/window_dump.xml")
+            raw = ""
+            for attempt in range(8):  # "could not get idle state" while the screen animates: wait and retry
+                try:
+                    raw = (await self._adb("exec-out", "uiautomator", "dump", "/dev/tty")).decode(errors="replace")
+                    if "<hierarchy" not in raw:
+                        # Some devices can't dump to /dev/tty; fall back to a file (removed first: never stale).
+                        await self._shell("rm", "-f", "/sdcard/window_dump.xml")
+                        await self._shell("uiautomator", "dump", "/sdcard/window_dump.xml")
+                        raw = await self._shell("cat", "/sdcard/window_dump.xml")
+                except DeviceError:
+                    raw = ""
+                if "<hierarchy" in raw:
+                    break
+                await asyncio.sleep(1.0)
         try:
             screen = parse_uiautomator_xml(raw)
         except Exception as e:  # noqa: BLE001 - "could not get idle state", truncated XML, ...
@@ -156,8 +164,29 @@ class AdbDriver:
             raise DeviceError(f"element {target!r} not on screen")
         return el.center
 
+    async def _keyboard_shown(self) -> bool:
+        try:
+            return "mInputShown=true" in await self._shell("dumpsys", "input_method")
+        except DeviceError:
+            return False
+
     async def tap(self, target: Target) -> None:
         x, y = await self._resolve(target)
+        w, h = await self._size()
+        # The on-screen keyboard covers the lower part of the screen: a tap there would hit a key instead of
+        # the button. Close the keyboard first, then find the same element again (the layout moves).
+        if y > h * 0.55 and await self._keyboard_shown():
+            label = None
+            if isinstance(target, str) and self._last_screen is not None:
+                el = self._last_screen.get(target)
+                label = (el.text or el.desc) if el is not None else None
+            await self._shell("input", "keyevent", "4")
+            await asyncio.sleep(0.6)
+            screen = await self.get_screen()
+            if label:
+                el = find_element(screen, label)
+                if el is not None:
+                    x, y = el.center
         await self._shell("input", "tap", str(x), str(y))
 
     async def type(self, text: str, target: str | None = None) -> None:
@@ -165,6 +194,14 @@ class AdbDriver:
             raise DeviceError("adb `input text` can't type non-ASCII; use the companion app for Indic text")
         if target is not None:
             await self.tap(target)
+            await asyncio.sleep(0.3)
+        # Always clear the box first (a search box keeps the last query): select all + delete,
+        # with "end + backspaces" as a fallback for older Android without `input keycombination`.
+        try:
+            await self._shell("input", "keycombination", "113", "29")  # CTRL + A
+            await self._shell("input", "keyevent", "67")              # DEL
+        except DeviceError:
+            await self._shell("input", "keyevent", "123", *(["67"] * 60))
         await self._shell("input", "text", escape_input_text(text))
 
     async def _size(self) -> tuple[int, int]:

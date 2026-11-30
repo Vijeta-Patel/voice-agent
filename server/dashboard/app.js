@@ -182,7 +182,7 @@ $("reject").onclick = () => answerApproval(false);
 $("cmdForm").onsubmit = (e) => {
   e.preventDefault();
   const text = $("cmd").value.trim();
-  if (text && send({ type: "command", text })) $("cmd").value = "";
+  if (text && send({ type: "command", text })) { $("cmd").value = ""; growCmd(); }
 };
 $("stop").onclick = () => { send({ type: "stop" }); if ("speechSynthesis" in window) speechSynthesis.cancel(); };
 
@@ -262,3 +262,10 @@ $("refresh").onclick = () => { loadDevices(); loadStatus(); };
 loadStatus();
 loadDevices();
 setInterval(loadDevices, 10000);
+
+// Chat box grows with the text (up to 6 lines); Enter sends, Shift+Enter makes a new line.
+function growCmd() { const b = $("cmd"); b.style.height = "auto"; b.style.height = Math.min(b.scrollHeight, 160) + "px"; }
+$("cmd").addEventListener("input", growCmd);
+$("cmd").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("cmdForm").requestSubmit(); }
+});

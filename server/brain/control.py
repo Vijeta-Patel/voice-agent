@@ -25,6 +25,16 @@ class DeviceControl:
     def sessions(self, device_id: str) -> list[str]:
         return sorted(self._sessions.get(device_id, ()))
 
+    async def claim(self, device_id: str, sid: str) -> list[str]:
+        """One task per phone: a new task stops every other session still working on this device."""
+        others = [s for s in self.sessions(device_id) if s != sid]
+        for other in others:
+            await cancel_all(other, device_id)
+            runtime.reset(other)
+            self.unbind(device_id, other)
+        self.bind(device_id, sid)
+        return others
+
     async def stop_device(self, device_id: str) -> list[str]:
         """Dashboard Stop: cancel every session on this device. Each can start again afterwards."""
         sids = self.sessions(device_id)

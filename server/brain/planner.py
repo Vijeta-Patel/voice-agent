@@ -76,6 +76,10 @@ Call exactly ONE tool per turn. Rules:
 - Every action has a `say`: one short, plain sentence in the user's language announcing it (e.g. "Main YouTube khol raha hoon.").
 - If the last action did not change the screen, try something different instead of repeating it.
 - Never tap Pay / Place order / Confirm payment / Buy directly: call request_payment.
+- To use an app (YouTube, Blinkit, WhatsApp...), ALWAYS call open_app first. Never open it as a website in a
+  browser, and never type into the address bar of a page that is already open (it may be the user's chat page).
+- Never tap ads: skip anything labelled "Ad", "Sponsored", "Promoted" or "Install", and anything that leads to an ad.
+  Pick the first real result that matches the request (e.g. a video whose title fits, not a sponsored card).
 - Never type a PIN, UPI PIN, OTP for a bank, or a password. If one is needed, call done and tell the user to enter it themselves.
 - Login screens, error screens, or anything you are unsure about: call fail with a simple reason. Do not guess.
 - When the goal is reached, call done."""
@@ -153,6 +157,23 @@ class Planner:
         memory = PopupMemory()
         blocked = 0
         last_sig = None
+        stopped = await control.claim(device.device_id, sid)  # never two tasks fighting over one phone
+        if stopped:
+            history.append("stopped an earlier task that was still running on this phone")
+        # The request names an app ("open YouTube...", "Blinkit pe..."): open it directly first. Opening by name is
+        # unambiguous; leaving it to the LLM made it hunt through the home screen or type a URL into a browser.
+        from .nlu.intent import APPS, _find_canon, _norm
+        app = _find_canon(_norm(goal), APPS)
+        if app:
+            try:
+                await say(t("announce_open", lang, app=app))
+                await device.open_app(app)
+                await asyncio.sleep(SETTLE_SEC * 2)
+                history.append(f"opened the {app} app")
+                await log_step(ch, t("announce_open", lang, app=app), f"open_app {app}", "ok",
+                               await self._png(device), session_id=sid)
+            except DeviceError as e:
+                history.append(f"could not open {app}: {e}")
         for step in range(1, max_steps + 1):
             runtime.check(sid)
             await control.wait_if_paused(device.device_id)
@@ -170,12 +191,19 @@ class Planner:
             user = (f"Goal: {goal}\nUser's language: {LANG_NAMES.get(lang, lang)}\nStep {step} of {max_steps}.\n"
                     f"Done so far:\n" + ("\n".join(f"- {h}" for h in history[-15:]) or "- nothing yet") +
                     f"\n\nCurrent screen:\n{render_screen(screen)}")
-            try:
-                call = await llm.choose(SYSTEM, user, TOOLS)
-            except LLMError as e:
-                log.warning("planner LLM error: %s", e)
-                await log_step(ch, "", f"LLM error: {e}", "fail", session_id=sid)
-                return PlanResult(ok=False, status="llm_error", summary=str(e), steps=step, history=history)
+            call, err = None, None
+            for attempt in range(3):  # a hiccup (bad JSON, timeout) is retried quietly, not reported as a failure
+                try:
+                    call, err = await llm.choose(SYSTEM, user, TOOLS), None
+                    break
+                except LLMError as e:
+                    err = e
+                    log.warning("planner LLM error (attempt %d): %s", attempt + 1, e)
+                    runtime.check(sid)
+                    await asyncio.sleep(1.5)
+            if err is not None:
+                await log_step(ch, "", f"LLM error: {err}", "fail", session_id=sid)
+                return PlanResult(ok=False, status="llm_error", summary=str(err), steps=step, history=history)
             runtime.check(sid)
             if call is None or not call.name:
                 history.append("(no tool called; you must call exactly one tool)")

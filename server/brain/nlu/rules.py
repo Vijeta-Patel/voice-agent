@@ -48,6 +48,10 @@ _DONE_NOT_STOP = {"bas", "bas itna", "bas itna hi", "bas itne", "बस", "ब�
 
 def is_stop_command(text: str, expecting_digits: bool = False) -> bool:
     t = _norm(text)
+    # A stop is a short utterance ("ruko", "stop", "cancel it", "bas karo ab"). A long request that merely
+    # contains the word ("... and stop before paying") is a task, not a Stop.
+    if len(t.split()) > 4:
+        return False
     if not expecting_digits:
         return _contains(t, _STOP)
     if t in {_norm(p) for p in _DONE_NOT_STOP}:
