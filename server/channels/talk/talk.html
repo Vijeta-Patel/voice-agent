@@ -72,12 +72,14 @@
 <section id="cart" hidden><strong>Cart</strong><ul id="items"></ul><div id="total"></div></section>
 <div id="err" role="alert"></div>
 <div class="bar">
-  <form id="typed" autocomplete="off"><input id="text" placeholder="Message" enterkeyhint="send"><button id="send" class="round" aria-label="Send">➤</button></form>
-  <button id="mic" class="round" aria-pressed="false" aria-label="Speak">🎤</button>
+  <form id="typed" autocomplete="off"><input id="text" placeholder="Message" enterkeyhint="send"><button id="send" class="round" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button></form>
+  <button id="mic" class="round" aria-pressed="false" aria-label="Speak"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   <button id="stop" class="round" aria-label="Stop">Stop</button>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
+const MIC_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const STOP_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
 // The cat beside the caption shows what's happening: napping = ready, looking around = listening,
 // hopping = working on the phone, bobbing = talking.
 function mood(m) {
@@ -178,7 +180,7 @@ async function startMic() {
   ctx.createMediaStreamSource(stream).connect(node);
   recording = true;
   mood("listening");
-  $("mic").classList.add("on"); $("mic").setAttribute("aria-pressed", "true"); $("mic").textContent = "■";
+  $("mic").classList.add("on"); $("mic").setAttribute("aria-pressed", "true"); $("mic").innerHTML = STOP_ICON;
 }
 
 async function stopMic() {
@@ -195,7 +197,7 @@ async function stopMic() {
   await ctx.close();
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "mic_end" }));
   mood("working");
-  $("mic").classList.remove("on"); $("mic").setAttribute("aria-pressed", "false"); $("mic").textContent = "🎤";
+  $("mic").classList.remove("on"); $("mic").setAttribute("aria-pressed", "false"); $("mic").innerHTML = MIC_ICON;
 }
 
 $("mic").onclick = () => recording ? stopMic() : startMic();

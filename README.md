@@ -1,95 +1,69 @@
 # Voice agent that uses the phone for you
 
-A voice agent for **Scaler x Wispr Flow "Build for Bharat"**. You say what you want in Hindi, Hinglish or English, and it does it on an Android phone. It announces every step and asks before any money moves.
+Built for **Scaler × Wispr Flow "Build for Bharat"**.
 
-| Flow | What happens |
-|---|---|
-| **1. Keypad call** | Call a number, say your consumer number, and the agent pays the electricity bill on a cloud Android phone. You get an SMS receipt |
-| **2. Voice page** `/talk` | Order groceries on Blinkit by voice and edit the cart by voice. Also finds and opens apps |
-| **3. Family dashboard** `/` | See the parent's phone live, give it tasks, press Stop, approve large payments |
+## Why
 
-## Run
+Our parents and grandparents can talk perfectly well, but phones keep changing, and even simple tasks become hard:
+finding an app, paying a bill, ordering groceries. Every small thing means calling their children and waiting.
 
-Needs Docker.
+This agent does the task **on their own phone** while they watch. They say (or type) what they want; it opens the
+app, taps and types for them, and says what it's doing. When the family lives apart, a son or daughter can help from
+a **family dashboard** that shows the parent's phone live.
+
+## Example
+
+> **"Open Blinkit, add frozen peas and Malabar parotta, then go to checkout."**
+
+The agent opens Blinkit, searches each item, checks the pack size, adds it to the cart and goes to checkout; every
+step shows up on the dashboard with a screenshot. It **stops before paying**: the person pays on their own phone,
+with their own PIN or fingerprint.
+
+Two ways to use it:
+- **On the phone itself:** open the chat page `/talk` in the phone's browser and speak (Wispr Flow keyboard) or type.
+- **From far away:** the family dashboard at `/` shows the phone live; type a task, watch it happen, press **Stop**.
+
+## What you need
+
+- An **Android phone** with USB debugging, connected over USB (`adb`)
+- **One LLM key** (`LLM_API_KEY`; Groq has a free tier). Nothing else is required.
+- **Python 3.11+** or **Docker**
+
+**Step by step: [SETUP.md](SETUP.md)** (about 5 minutes)
+
+## Quick start (no phone, no keys)
 
 ```bash
 git clone https://github.com/Vijeta-Patel/voice-agent.git && cd voice-agent
 docker compose up --build
 ```
+Open http://localhost:3000 to see the dashboard, then connect a phone and add a key with SETUP.md.
 
-Open <http://localhost:3000> to see the dashboard. No keys or phone are needed: try the **Call simulator** there (type `bijli ka bill bharna hai`).
+## Safety (plain code; the AI can't bypass it)
 
-**Controlling your own phone:** see [SETUP.md](SETUP.md) (about 5 minutes).
-
-## Keys
-
-Run `cp .env.example .env`. **Only `LLM_API_KEY` is needed** for the agent; everything else is optional. Restart after editing. `curl localhost:3000/api/config` shows what's on.
-
-| Key | Turns on | Get it from |
-|---|---|---|
-| `LLM_API_KEY` | **Needed.** The LLM planner: any task in any app, from what's on screen (provider detected from the key) | Groq (free tier), Anthropic, OpenAI, OpenRouter or Gemini: the "API keys" page of each |
-| `WISPR_API_KEY` | Speech-to-text | Wispr / hackathon organisers (api-docs.wisprflow.ai) |
-| `ELEVENLABS_API_KEY` | Speech-to-text fallback, used only when no Wispr key is set | elevenlabs.io → profile → API Keys |
-| `LLM_PROVIDER=claude-agent-sdk` (no key) | Same planner, using this machine's Claude Code login. Used for our demo video. Needs `pip install claude-agent-sdk` and the server run outside Docker | Claude Code installed and logged in |
-| `TWILIO_*`, `PUBLIC_BASE_URL` | Real calls and SMS | console.twilio.com; a tunnel such as `cloudflared tunnel --url http://localhost:3000` for the URL (webhook: `/telephony/incoming`) |
-| `REDROID_HOSTS` | Cloud Android for Flow 1 | `redroid-1:5555` after `docker compose --profile android up` (needs `sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"`) |
-
-Without an LLM key, simple requests ("open WhatsApp", "I can't find Instagram") still work through built-in rules.
+- Never pays by itself, and never types a PIN or password.
+- A payment needs a clear "yes"; above ₹2000 (or when the amount is unknown) the family must also approve.
+- **Stop** halts everything within about a second. One task per phone at a time.
+- The app has no login: keep port 3000 on your own machine.
 
 ## Status
 
 | | |
 |---|---|
-| Dashboard controls a real phone (LLM planner, live screen, Stop) | Tested on an Android 16 phone over USB |
-| Phone chat page `/talk`, typed or dictated with the Wispr Flow keyboard | Tested on the same phone |
-| Phone calls over Twilio | Built and unit-tested. Our Twilio **trial** account plays only Twilio's own test message and never runs app instructions, so a live call needs a paid account |
-| Wispr API mic button | Built; our Wispr API org was still awaiting verification |
+| Family dashboard + LLM planner on a real phone | Working (tested on an Android 16 phone) |
+| Phone chat page with the Wispr Flow keyboard | Working |
+| Phone calls for keypad phones (Twilio) | Built and tested on fakes; needs a paid Twilio account ([details](server/channels/phone_call/README.md)) |
 
-## Connect a phone
-
-1. On the phone, turn on **Developer options → USB debugging**. Plug it in and accept the prompt.
-2. Check that `adb devices` lists it as `device`.
-3. Run the server directly (simplest with a USB phone): `pip install -r requirements.txt && uvicorn server.main:app --port 3000`.
-   With Docker instead, start the host's adb server and set `ADB_SERVER_HOST=host.docker.internal`.
-
-The phone then shows up on the dashboard and on `/talk`. Any MCP client can also drive it at `/mcp/sse`.
-
-## Safety (plain code; the AI can't bypass it)
-
-- A payment needs a spoken "haan" to the stated amount.
-- Above ₹2000, or when the amount is unknown, the family must also Approve.
-- A payment is attempted only once.
-- The agent never types a PIN or password.
-- "Ruko" or Stop halts everything within about a second.
-
-## How it works
-
-```mermaid
-flowchart LR
-  Call[Keypad call] --> STT[Wispr STT] --> Brain
-  Talk[Voice page] --> STT
-  Dash[Dashboard / MCP] --> Brain
-  Brain[NLU + skills + LLM planner] --> Gate[Safety gate] --> ADB[ADB] --> Phone[USB phone / Redroid]
-  Brain --> SMS[SMS]
-```
-
-### Code layout
+## Code layout
 
 ```
 server/
-  main.py        creates the app, adds the tunnel guard, plugs in each channel's routes
-  core/          shared by everything: config, models, events + step log, safety gate, Stop, device control
-  agent/         the brain: LLM planner, LLM providers, NLU, skills, popup handling, cart
-  speech/        speech-to-text (Wispr Flow first, ElevenLabs fallback)
-  devices/       ADB driver, device registry + API, live screen stream, Redroid pool
-  channels/      the ways people reach the agent, each with its own routes:
-    dashboard/   family dashboard (UI in static/)
-    talk/        phone chat page /talk
-    mcp/         MCP server
-    phone_call/  Twilio calls (built, needs a paid account; see its README)
-  notify/  session/  demo/
+  main.py      builds the app and plugs in each channel's routes
+  core/        shared: config, events + step log, safety gate, Stop, device control
+  agent/       LLM planner, LLM providers, language understanding, skills
+  speech/      speech-to-text (Wispr Flow, ElevenLabs fallback)
+  devices/     ADB driver, device API, live screen stream
+  channels/    dashboard · talk (phone chat) · mcp · phone_call
 ```
 
-Tests: `pip install -r requirements.txt -r requirements-dev.txt && pytest -q`. They need no phone or keys.
-
-The app has no login, so don't expose port 3000 publicly.
+Tests: `pip install -r requirements.txt -r requirements-dev.txt && pytest -q` (no phone or keys needed).
