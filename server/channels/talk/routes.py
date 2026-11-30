@@ -26,7 +26,7 @@ router = APIRouter()
 @router.get("/talk")
 async def talk_page() -> FileResponse:
     """Voice page (Flow 2): device picker, mic, captions, browser TTS, Stop."""
-    return FileResponse(Path(__file__).parent / "channels" / "talk" / "talk.html")
+    return FileResponse(Path(__file__).parent / "talk.html")
 
 
 @router.websocket("/ws/talk/{device_id}")

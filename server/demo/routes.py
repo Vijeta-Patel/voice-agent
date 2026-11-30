@@ -15,4 +15,4 @@ router = APIRouter()
 @router.get("/demo/bill")
 async def demo_bill() -> FileResponse:
     """Demo electricity bill portal for Flow 1 (clearly marked demo; no real provider, no money)."""
-    return FileResponse(Path(__file__).parent / "demo" / "bill.html")
+    return FileResponse(Path(__file__).parent / "bill.html")
