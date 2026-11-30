@@ -1,4 +1,4 @@
-"""FastAPI app. Starts with zero env vars and zero devices (requirements.md R4/R5)."""
+"""FastAPI app. Starts with zero env vars and zero devices (docs/planning/requirements.md R4/R5)."""
 
 
 import logging

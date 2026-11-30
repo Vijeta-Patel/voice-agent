@@ -6,7 +6,7 @@ Two ways in:
 Audio: mono 16-bit PCM, 16 kHz. stream() takes raw PCM16 chunks of any size and re-packs them into
 fixed 1 s packets (docs: constant packet duration; varying it "can cause unexpected failures").
 
-UNVERIFIED against the live API (no key yet), flagged in requirements.md section 16:
+UNVERIFIED against the live API (no key yet), flagged in docs/planning/requirements.md section 16:
   - whether each WebSocket packet is a full WAV (RIFF header) or raw PCM -> PACKET_AS_WAV
   - meaning of `volumes` (we send RMS 0..1 per packet)
 Wispr returns no confidence score; STTResult.confidence is None and Dialog uses the fallback rule.

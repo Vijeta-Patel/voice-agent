@@ -1,3 +1,5 @@
+> Original build plan and progress log from the hackathon, kept for history. For what the project does now, see the [README](../../README.md) and [SETUP.md](../../SETUP.md).
+
 # requirements.md: Voice Agent for Bharat (single source of truth)
 
 **For any person or AI agent starting work on this repo:** read this whole file first. Everything below is **decided**. Do not narrow the scope, do not swap the stack, and do not re-ask these questions. If something here is truly impossible, stop and say why with evidence. Never quietly change the plan.

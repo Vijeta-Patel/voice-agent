@@ -1,3 +1,5 @@
+> Original build plan and progress log from the hackathon, kept for history. For what the project does now, see the [README](../../README.md) and [SETUP.md](../../SETUP.md).
+
 # PROGRESS
 
 Read `requirements.md` first. Continue from the first unchecked item. Record what was actually run.

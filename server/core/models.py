@@ -1,4 +1,4 @@
-"""Shared data contracts (requirements.md section 7). Change only with both people agreeing."""
+"""Shared data contracts (docs/planning/requirements.md section 7). Change only with both people agreeing."""
 from datetime import datetime, timezone
 from typing import Literal
 
