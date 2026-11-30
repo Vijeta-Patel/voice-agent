@@ -1,9 +1,9 @@
 import asyncio
 
+from server.channels.mcp.server import mcp
+from server.core.models import Screen, UIElement
 from server.devices.base import FakeDriver
 from server.devices.registry import registry
-from server.mcp_server.server import mcp
-from server.models import Screen, UIElement
 
 
 def call(name, **args):

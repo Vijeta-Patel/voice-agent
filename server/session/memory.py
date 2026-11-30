@@ -1,6 +1,6 @@
 from typing import Any
 
-from ..models import Session
+from server.core.models import Session
 
 
 class MemorySessionStore:

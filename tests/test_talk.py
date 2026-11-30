@@ -2,10 +2,10 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
+from server.channels.talk.agent import TalkAgent
+from server.core.models import Screen, UIElement
 from server.devices.base import FakeDriver
 from server.devices.registry import registry
-from server.models import Screen, UIElement
-from server.voice.talk import TalkAgent
 
 
 class AppDriver(FakeDriver):

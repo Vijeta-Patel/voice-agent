@@ -1,6 +1,6 @@
 import pytest
 
-from server.brain.nlu.intent import RuleNLU, clarify, extract_items
+from server.agent.nlu.intent import RuleNLU, clarify, extract_items
 
 nlu = RuleNLU()
 

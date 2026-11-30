@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from server.brain.safety import PaymentBlocked, forbid_secret_entry, is_payment_action
+from server.core.models import UIElement
+from server.core.safety import PaymentBlocked, forbid_secret_entry, is_payment_action
 from server.devices.adb_driver import AdbDriver, escape_input_text, list_adb_devices
 from server.devices.base import DeviceDriver, DeviceError, FakeDriver
 from server.devices.ui_tree import find_element, parse_ui_tree
-from server.models import UIElement
 
 XML = (Path(__file__).parent / "fixtures" / "launcher_dump.xml").read_text()
 

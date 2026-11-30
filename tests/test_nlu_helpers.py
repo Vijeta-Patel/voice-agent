@@ -1,9 +1,14 @@
 import pytest
 
-from server.brain.nlu.lang import detect_language
-from server.brain.nlu.numbers import amount_to_speech, group_digits_for_speech, indian_grouping, normalize_spoken_number
-from server.brain.nlu.rules import classify_yes_no, is_stop_command
-from server.brain.prompts import PROMPTS, t
+from server.agent.nlu.lang import detect_language
+from server.agent.nlu.numbers import (
+    amount_to_speech,
+    group_digits_for_speech,
+    indian_grouping,
+    normalize_spoken_number,
+)
+from server.agent.nlu.rules import classify_yes_no, is_stop_command
+from server.agent.prompts import PROMPTS, t
 
 
 @pytest.mark.parametrize(

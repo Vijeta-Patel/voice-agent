@@ -2,8 +2,8 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-from server.brain.nlu.intent import NLU
-from server.brain.nlu.llm import LLMNLU
+from server.agent.nlu.intent import NLU
+from server.agent.nlu.llm import LLMNLU
 
 
 class FakeMessages:
@@ -40,8 +40,8 @@ def test_llm_error_falls_back_to_rules_and_skipped_when_sure():
 
 
 def test_tool_nlu_for_other_providers():
-    from server.brain.llm import ToolCall
-    from server.brain.nlu.llm import ToolNLU
+    from server.agent.llm import ToolCall
+    from server.agent.nlu.llm import ToolNLU
 
     class FakeLLM:
         name = "fake"

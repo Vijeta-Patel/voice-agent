@@ -6,11 +6,16 @@ import math
 
 from fastapi.testclient import TestClient
 
+from server.channels.phone_call import tts
+from server.channels.phone_call.audio import mulaw_to_pcm16, pcm16_to_mulaw, resample
+from server.channels.phone_call.twilio_gateway import (
+    incoming_twiml,
+    stream_url,
+    twilio_signature,
+    valid_signature,
+)
+from server.channels.phone_call.vad import VAD
 from server.main import app
-from server.voice import tts
-from server.voice.audio import mulaw_to_pcm16, pcm16_to_mulaw, resample
-from server.voice.twilio_gateway import incoming_twiml, stream_url, twilio_signature, valid_signature
-from server.voice.vad import VAD
 
 
 def tone(n, amp=8000, rate=8000, f=300):

@@ -19,15 +19,17 @@ docker compose up --build
 
 Open <http://localhost:3000> to see the dashboard. No keys or phone are needed: try the **Call simulator** there (type `bijli ka bill bharna hai`).
 
-## Optional keys
+**Controlling your own phone:** see [SETUP.md](SETUP.md) (about 5 minutes).
 
-Run `cp .env.example .env`, fill in only what you have, then restart. `curl localhost:3000/api/config` shows what's on.
+## Keys
+
+Run `cp .env.example .env`. **Only `LLM_API_KEY` is needed** for the agent; everything else is optional. Restart after editing. `curl localhost:3000/api/config` shows what's on.
 
 | Key | Turns on | Get it from |
 |---|---|---|
+| `LLM_API_KEY` | **Needed.** The LLM planner: any task in any app, from what's on screen (provider detected from the key) | Groq (free tier), Anthropic, OpenAI, OpenRouter or Gemini: the "API keys" page of each |
 | `WISPR_API_KEY` | Speech-to-text | Wispr / hackathon organisers (api-docs.wisprflow.ai) |
 | `ELEVENLABS_API_KEY` | Speech-to-text fallback, used only when no Wispr key is set | elevenlabs.io → profile → API Keys |
-| `LLM_API_KEY` | The LLM planner: any task in any app, from what's on screen (provider detected from the key) | Groq (free tier), Anthropic, OpenAI, OpenRouter or Gemini: the "API keys" page of each |
 | `LLM_PROVIDER=claude-agent-sdk` (no key) | Same planner, using this machine's Claude Code login. Used for our demo video. Needs `pip install claude-agent-sdk` and the server run outside Docker | Claude Code installed and logged in |
 | `TWILIO_*`, `PUBLIC_BASE_URL` | Real calls and SMS | console.twilio.com; a tunnel such as `cloudflared tunnel --url http://localhost:3000` for the URL (webhook: `/telephony/incoming`) |
 | `REDROID_HOSTS` | Cloud Android for Flow 1 | `redroid-1:5555` after `docker compose --profile android up` (needs `sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"`) |
@@ -71,7 +73,22 @@ flowchart LR
   Brain --> SMS[SMS]
 ```
 
-Code lives in `server/`: `voice/` (calls, Wispr, voice page), `brain/` (understanding, planner, skills, safety), `devices/` (ADB, Redroid), `dashboard/`, `mcp_server/`.
+### Code layout
+
+```
+server/
+  main.py        creates the app, adds the tunnel guard, plugs in each channel's routes
+  core/          shared by everything: config, models, events + step log, safety gate, Stop, device control
+  agent/         the brain: LLM planner, LLM providers, NLU, skills, popup handling, cart
+  speech/        speech-to-text (Wispr Flow first, ElevenLabs fallback)
+  devices/       ADB driver, device registry + API, live screen stream, Redroid pool
+  channels/      the ways people reach the agent, each with its own routes:
+    dashboard/   family dashboard (UI in static/)
+    talk/        phone chat page /talk
+    mcp/         MCP server
+    phone_call/  Twilio calls (built, needs a paid account; see its README)
+  notify/  session/  demo/
+```
 
 Tests: `pip install -r requirements.txt -r requirements-dev.txt && pytest -q`. They need no phone or keys.
 

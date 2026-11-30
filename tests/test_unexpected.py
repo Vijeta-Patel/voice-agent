@@ -1,8 +1,12 @@
 import asyncio
 
-from server.brain.unexpected import PopupMemory, classify_screen, handle_unexpected_screen
+from server.agent.unexpected import (
+    PopupMemory,
+    classify_screen,
+    handle_unexpected_screen,
+)
+from server.core.models import Screen, UIElement
 from server.devices.base import FakeDriver
-from server.models import Screen, UIElement
 
 
 def scr(*els, pkg="com.app"):

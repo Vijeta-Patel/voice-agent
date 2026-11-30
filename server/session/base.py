@@ -1,6 +1,6 @@
 from typing import Any, Protocol
 
-from ..models import Session
+from server.core.models import Session
 
 
 class SessionStore(Protocol):

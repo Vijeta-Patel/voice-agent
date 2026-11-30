@@ -1,10 +1,11 @@
 """Regressions for the pre-test review (29 Nov)."""
 import pytest
 
-from server.brain.nlu.numbers import normalize_spoken_number
-from server.brain.nlu.rules import classify_yes_no, is_stop_command
-from server.brain.safety import PaymentBlocked, forbid_secret_entry, is_payment_action
-from server.models import Screen, UIElement as E
+from server.agent.nlu.numbers import normalize_spoken_number
+from server.agent.nlu.rules import classify_yes_no, is_stop_command
+from server.core.models import Screen
+from server.core.models import UIElement as E
+from server.core.safety import PaymentBlocked, forbid_secret_entry, is_payment_action
 
 
 @pytest.mark.parametrize("label", ["Place your order", "Payment", "Proceed to Payment", "Send money", "Recharge now",

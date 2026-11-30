@@ -3,8 +3,8 @@ from typing import Any
 
 from redis.asyncio import Redis
 
-from ..models import Session
-from .memory import MemorySessionStore
+from server.core.models import Session
+from server.session.memory import MemorySessionStore
 
 log = logging.getLogger("session")
 TTL_SEC = 6 * 3600

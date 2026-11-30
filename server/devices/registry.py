@@ -2,9 +2,9 @@
 import secrets
 import time
 
-from ..config import get_settings
-from .adb_driver import AdbDriver, list_adb_devices
-from .base import DeviceDriver
+from server.core.config import get_settings
+from server.devices.adb_driver import AdbDriver, list_adb_devices
+from server.devices.base import DeviceDriver
 
 PAIR_CODE_TTL_SEC = 600
 

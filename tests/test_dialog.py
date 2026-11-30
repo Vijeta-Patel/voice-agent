@@ -1,14 +1,16 @@
 """Flow 1 Dialog end to end with a fake call line and a fake bill service (no Twilio, no Redroid)."""
 import asyncio
 
-import pytest
-
-from server.brain.dialog import Dialog, DeviceUnavailable, ScriptedBillService
-from server.brain.runtime import runtime
-from server.brain.skills.electricity_bill import Bill
-from server.config import get_settings
+from server.agent.skills.electricity_bill import Bill
+from server.channels.phone_call.dialog import (
+    DeviceUnavailable,
+    Dialog,
+    ScriptedBillService,
+)
+from server.core.config import get_settings
+from server.core.models import Session
+from server.core.runtime import runtime
 from server.devices.base import FakeDriver
-from server.models import Session
 from server.notify import sms as sms_mod
 
 
@@ -220,7 +222,7 @@ def test_scripted_bill_service_binds_and_releases():
         svc = ScriptedBillService("sb1", speak, lease, release)
         dev = await svc._device()
         assert svc.channel == "rd-1"
-        from server.brain.control import control
+        from server.core.control import control
         assert "sb1" in control.sessions("rd-1")
         await svc.close()
         assert "sb1" not in control.sessions("rd-1")

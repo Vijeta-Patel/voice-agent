@@ -3,10 +3,10 @@ lease(sid) connects ADB and registers the device; release(sid) resets it (clear 
 import asyncio
 import logging
 
-from ..config import get_settings
-from .adb_driver import AdbDriver
-from .base import DeviceError
-from .registry import registry
+from server.core.config import get_settings
+from server.devices.adb_driver import AdbDriver
+from server.devices.base import DeviceError
+from server.devices.registry import registry
 
 log = logging.getLogger("redroid")
 RESET_PACKAGES = ("com.android.chrome", "org.chromium.webview_shell", "com.android.browser")

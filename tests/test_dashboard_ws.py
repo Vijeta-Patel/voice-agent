@@ -4,11 +4,11 @@ import time
 
 from fastapi.testclient import TestClient
 
-from server.brain.control import control
+from server.core.control import control
+from server.core.models import Screen, UIElement
 from server.devices.base import FakeDriver
 from server.devices.registry import registry
 from server.main import app
-from server.models import Screen, UIElement
 
 
 def recv_until(ws, pred, limit=60):
@@ -64,7 +64,7 @@ def test_takeover_tap_blocks_payment_buttons_and_logs():
 
 
 def test_dashboard_stop_cancels_running_session_fast():
-    from server.brain.runtime import runtime
+    from server.core.runtime import runtime
     dev = FakeDriver("dash-3")
     with TestClient(app) as c:
         registry.register(dev)
@@ -94,7 +94,7 @@ def test_dashboard_stop_cancels_running_session_fast():
 
 
 def test_approve_from_dashboard_resolves_by_session_id():
-    from server.brain.runtime import runtime
+    from server.core.runtime import runtime
     with TestClient(app) as c:
         fut = {}
 

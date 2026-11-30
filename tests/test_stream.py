@@ -1,9 +1,9 @@
 import asyncio
 
+from server.core.events import bus
 from server.devices.base import FakeDriver
 from server.devices.registry import registry
 from server.devices.stream import screen_stream
-from server.events import bus
 
 
 def test_stream_pushes_frames_and_stops_when_unwatched():

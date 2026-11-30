@@ -3,9 +3,9 @@ from datetime import date
 
 import pytest
 
+from server.channels.phone_call.silence import SilenceTimer
 from server.devices.redroid import NoFreeDevice, RedroidPool
 from server.notify.sms import MockSMS, format_callback, format_receipt
-from server.voice.silence import SilenceTimer
 
 
 def test_silence_reprompt_then_hangup_and_reset():

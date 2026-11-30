@@ -2,14 +2,14 @@
 import asyncio
 import time
 
-from server.brain.llm import ToolCall
-from server.brain.planner import Planner, element_at, render_screen
-from server.brain.runtime import Cancelled, runtime
-from server.brain.safety import cancel_all
-from server.brain.skills.base import Step, run_steps
+from server.agent.llm import ToolCall
+from server.agent.planner import Planner, element_at, render_screen
+from server.agent.skills.base import Step, run_steps
+from server.core.events import bus
+from server.core.models import Screen, Session, UIElement
+from server.core.runtime import Cancelled, runtime
+from server.core.safety import cancel_all
 from server.devices.base import DeviceError, FakeDriver
-from server.events import bus
-from server.models import Screen, Session, UIElement
 
 
 class FakeLLM:
@@ -42,7 +42,7 @@ async def _no_sleep(*_a, **_k):
 
 
 def fast(monkeypatch):
-    import server.brain.planner as p
+    import server.agent.planner as p
     monkeypatch.setattr(p, "SETTLE_SEC", 0)
 
 
@@ -152,7 +152,7 @@ def test_stop_halts_planner_within_1s(monkeypatch):
             await asyncio.sleep(0.05)
             return ToolCall("scroll", {"direction": "down", "say": "scroll"})
 
-    import server.brain.planner as p
+    import server.agent.planner as p
     monkeypatch.setattr(p, "SETTLE_SEC", 0.05)
 
     async def go():

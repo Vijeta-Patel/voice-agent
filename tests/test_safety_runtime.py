@@ -4,9 +4,9 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from server.brain.runtime import Cancelled, runtime
-from server.brain.safety import cancel_all, wait_family_approval
-from server.events import bus
+from server.core.events import bus
+from server.core.runtime import Cancelled, runtime
+from server.core.safety import cancel_all, wait_family_approval
 
 
 def run(coro):

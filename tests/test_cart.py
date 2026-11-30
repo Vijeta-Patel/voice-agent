@@ -1,5 +1,5 @@
-from server.brain.cart import Cart
-from server.models import Item
+from server.agent.cart import Cart
+from server.core.models import Item
 
 
 def test_flow2_edits():

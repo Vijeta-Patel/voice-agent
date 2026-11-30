@@ -5,10 +5,10 @@ from typing import Protocol
 
 import httpx
 
-from ..brain.nlu.numbers import indian_grouping
-from ..config import get_settings
-from ..events import bus
-from ..models import now_iso
+from server.agent.nlu.numbers import indian_grouping
+from server.core.config import get_settings
+from server.core.events import bus
+from server.core.models import now_iso
 
 log = logging.getLogger("sms")
 

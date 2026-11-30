@@ -1,10 +1,11 @@
 """Skills run against a scripted FakeDriver with a tiny local runner (teammate's run_steps is not built yet)."""
 import asyncio
 
-from server.brain.skills import blinkit, electricity_bill as eb
-from server.brain.skills.find_app import find_app_steps
+from server.agent.skills import blinkit
+from server.agent.skills import electricity_bill as eb
+from server.agent.skills.find_app import find_app_steps
+from server.core.models import Item, Screen, UIElement
 from server.devices.base import FakeDriver
-from server.models import Item, Screen, UIElement
 
 
 def scr(pkg, *texts, editable=()):

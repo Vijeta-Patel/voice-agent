@@ -1,7 +1,7 @@
 """DeviceDriver: the one interface every device implements (ADB, companion app). Contract 7.1."""
 from typing import Literal, Protocol, runtime_checkable
 
-from ..models import Bounds, Screen, UIElement
+from server.core.models import Bounds, Screen, UIElement
 
 Direction = Literal["up", "down", "left", "right"]
 Target = str | tuple[int, int]  # element id from the last Screen, or (x, y)

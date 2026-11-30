@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from difflib import SequenceMatcher
 from typing import Any
 
-from ..models import Screen, UIElement
+from server.core.models import Screen, UIElement
 
 _BOUNDS_RE = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
 

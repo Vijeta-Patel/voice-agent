@@ -6,9 +6,9 @@ import shutil
 from collections.abc import Awaitable, Callable
 from difflib import get_close_matches
 
-from ..models import Bounds, Screen
-from .base import DeviceError, Direction, Target
-from .ui_tree import find_element, parse_uiautomator_xml
+from server.core.models import Bounds, Screen
+from server.devices.base import DeviceError, Direction, Target
+from server.devices.ui_tree import find_element, parse_uiautomator_xml
 
 log = logging.getLogger("adb")
 

@@ -3,8 +3,8 @@ import asyncio
 import time
 from types import SimpleNamespace
 
-from server.voice.silence import SilenceTimer
-from server.voice.twilio_gateway import TwilioCall
+from server.channels.phone_call.silence import SilenceTimer
+from server.channels.phone_call.twilio_gateway import TwilioCall
 
 
 class FakeREST:

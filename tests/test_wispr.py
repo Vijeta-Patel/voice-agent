@@ -6,7 +6,7 @@ import json
 import pytest
 import websockets
 
-from server.voice.wispr import PACKET_BYTES, FakeSTT, STTNotConfigured, WisprSTT
+from server.speech.stt import PACKET_BYTES, FakeSTT, STTNotConfigured, WisprSTT
 
 
 async def fake_wispr(ws):
